@@ -1,5 +1,7 @@
 package cn.xiaozhou233.juiceaddons.module;
 
+import cn.xiaozhou233.juiceaddons.JuiceAddons;
+import cn.xiaozhou233.juiceaddons.config.JuiceConfig;
 import cn.xiaozhou233.juiceaddons.module.setting.Setting;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
@@ -8,32 +10,23 @@ import net.minecraft.client.Minecraft;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.function.Consumer;
-import java.util.function.Supplier;
 
-/**
- * Base class for every feature module.
- * <p>
- * A module has no lifecycle besides {@link #tick()}: its on/off state is bound
- * directly to a config field (getter/setter passed in the constructor), so
- * toggling the option in the config screen is what enables/disables it.
- */
 @Environment(EnvType.CLIENT)
 public abstract class Module {
     private final String name;
     private final String description;
-    private final Category category;
-    private final Supplier<Boolean> enabledGetter;
-    private final Consumer<Boolean> enabledSetter;
+    private final ModuleCategory category;
+    private final boolean defaultEnabled;
     private final List<Setting<?>> settings = new ArrayList<>();
 
-    protected Module(String name, String description, Category category,
-                     Supplier<Boolean> enabledGetter, Consumer<Boolean> enabledSetter) {
+    private boolean enabled;
+
+    protected Module(String name, String description, ModuleCategory category, boolean defaultEnabled) {
         this.name = name;
-        this.description = description;
+        this.description = description == null ? "" : description;
         this.category = category;
-        this.enabledGetter = enabledGetter;
-        this.enabledSetter = enabledSetter;
+        this.defaultEnabled = defaultEnabled;
+        this.enabled = JuiceConfig.get().modules.isEnabled(name, defaultEnabled);
     }
 
     public String getName() {
@@ -44,34 +37,43 @@ public abstract class Module {
         return this.description;
     }
 
-    public Category getCategory() {
+    public ModuleCategory getCategory() {
         return this.category;
     }
 
-    /** Reads the bound config field. */
-    public boolean isEnabled() {
-        return this.enabledGetter.get();
+    public boolean isDefaultEnabled() {
+        return this.defaultEnabled;
     }
 
-    /** Writes the bound config field. */
-    public void setEnabled(boolean enabled) {
-        boolean previous = this.isEnabled();
-        this.enabledSetter.accept(enabled);
+    public boolean isEnabled() {
+        return this.enabled;
+    }
 
-        if (previous != enabled) {
-            this.onToggled(enabled);
+    public void setEnabled(boolean enabled) {
+        if (this.enabled == enabled) {
+            return;
+        }
+
+        this.enabled = enabled;
+        JuiceConfig.get().modules.setEnabled(this.name, enabled);
+        JuiceConfig.save();
+
+        try {
+            if (enabled) {
+                this.onEnable();
+            } else {
+                this.onDisable();
+            }
+        } catch (Exception exception) {
+            JuiceAddons.LOGGER.error("Module {} threw in {}", this.name,
+                    enabled ? "onEnable" : "onDisable", exception);
         }
     }
 
-    /** Hook for feedback (chat message, sound, ...) when the module is toggled. */
-    protected void onToggled(boolean enabled) {
-    }
-
     public void toggle() {
-        this.setEnabled(!this.isEnabled());
+        this.setEnabled(!this.enabled);
     }
 
-    /** Values rendered as sliders/toggles inside this module's ClickGUI popup. */
     public List<Setting<?>> getSettings() {
         return Collections.unmodifiableList(this.settings);
     }
@@ -81,12 +83,13 @@ public abstract class Module {
         return setting;
     }
 
-    /**
-     * Called every client tick, whether the module is enabled or not.
-     * Implementations should check {@link #isEnabled()} themselves; this allows
-     * a module to run a final cleanup pass on the tick it gets disabled.
-     */
     public void tick() {
+    }
+
+    protected void onEnable() {
+    }
+
+    protected void onDisable() {
     }
 
     protected Minecraft mc() {

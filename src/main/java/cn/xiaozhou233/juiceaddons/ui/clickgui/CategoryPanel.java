@@ -2,7 +2,7 @@ package cn.xiaozhou233.juiceaddons.ui.clickgui;
 
 import cn.xiaozhou233.juiceaddons.config.GuiConfig;
 import cn.xiaozhou233.juiceaddons.config.JuiceConfig;
-import cn.xiaozhou233.juiceaddons.module.Category;
+import cn.xiaozhou233.juiceaddons.module.ModuleCategory;
 import cn.xiaozhou233.juiceaddons.module.Module;
 import cn.xiaozhou233.juiceaddons.module.ModuleManager;
 import cn.xiaozhou233.juiceaddons.render.Render2D;
@@ -25,7 +25,7 @@ public final class CategoryPanel {
     private static final int BOTTOM_MARGIN = 8;
     private static final int SCROLL_STEP = 14;
 
-    private final Category category;
+    private final ModuleCategory category;
     private final List<ModuleEntry> entries = new ArrayList<>();
 
     private int x;
@@ -36,14 +36,14 @@ public final class CategoryPanel {
     private int dragOffsetX;
     private int dragOffsetY;
 
-    public CategoryPanel(Category category) {
+    public CategoryPanel(ModuleCategory category) {
         this.category = category;
         for (Module module : ModuleManager.getModules(category)) {
             this.entries.add(new ModuleEntry(module));
         }
     }
 
-    public Category getCategory() {
+    public ModuleCategory getCategory() {
         return this.category;
     }
 

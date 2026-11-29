@@ -222,7 +222,6 @@ public final class ModuleEntry {
 
             if (button == 0) {
                 this.module.toggle();
-                JuiceConfig.save();
                 return true;
             }
 

@@ -3,8 +3,8 @@ package cn.xiaozhou233.juiceaddons.module.modules;
 import cn.xiaozhou233.juiceaddons.JuiceAddons;
 import cn.xiaozhou233.juiceaddons.config.JuiceConfig;
 import cn.xiaozhou233.juiceaddons.mixin.EntityAccessor;
-import cn.xiaozhou233.juiceaddons.module.Category;
 import cn.xiaozhou233.juiceaddons.module.Module;
+import cn.xiaozhou233.juiceaddons.module.ModuleCategory;
 import cn.xiaozhou233.juiceaddons.module.setting.BooleanSetting;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
@@ -18,10 +18,6 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * Combined shulker ESP.
- * <p>
- * The module toggle is the {@code hunting.shulkerEsp} field; the two sub
- * features (glow and line) are ClickGUI settings stored in their old config
- * fields so existing configs keep working.
  */
 @Environment(EnvType.CLIENT)
 public class ShulkerESP extends Module {
@@ -35,9 +31,7 @@ public class ShulkerESP extends Module {
     private boolean applied;
 
     public ShulkerESP() {
-        super("ShulkerESP", "Shulker glow and line ESP.", Category.HUNTING,
-                () -> JuiceConfig.get().hunting.shulkerEsp,
-                value -> JuiceConfig.get().hunting.shulkerEsp = value);
+        super("ShulkerESP", "Shulker glow and line ESP.", ModuleCategory.HUNTING, false);
 
         this.addSetting(new BooleanSetting("Glow",
                 "Outline every shulker through walls.",

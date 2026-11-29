@@ -2,7 +2,7 @@ package cn.xiaozhou233.juiceaddons.ui.clickgui;
 
 import cn.xiaozhou233.juiceaddons.config.GuiConfig;
 import cn.xiaozhou233.juiceaddons.config.JuiceConfig;
-import cn.xiaozhou233.juiceaddons.module.Category;
+import cn.xiaozhou233.juiceaddons.module.ModuleCategory;
 import cn.xiaozhou233.juiceaddons.module.Module;
 import cn.xiaozhou233.juiceaddons.module.setting.Setting;
 import cn.xiaozhou233.juiceaddons.render.Render2D;
@@ -26,7 +26,7 @@ import java.util.List;
 /**
  * The mod's only configuration and feature GUI.
  * <p>
- * Layout: one draggable column per {@link Category}, a centered search bar and a
+ * Layout: one draggable column per {@link ModuleCategory}, a centered search bar and a
  * HUD editor mode. Everything is drawn immediately (no vanilla widgets) so the
  * flat dark styling stays consistent and scrolling can be clipped per column.
  */
@@ -57,7 +57,7 @@ public class ClickGUIScreen extends Screen {
     @Override
     protected void init() {
         if (!this.panelsBuilt) {
-            for (Category category : Category.values()) {
+            for (ModuleCategory category : ModuleCategory.values()) {
                 this.panels.add(new CategoryPanel(category));
             }
             this.panelsBuilt = true;

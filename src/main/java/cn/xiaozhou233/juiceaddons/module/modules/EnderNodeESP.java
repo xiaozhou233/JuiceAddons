@@ -2,8 +2,8 @@ package cn.xiaozhou233.juiceaddons.module.modules;
 
 import cn.xiaozhou233.juiceaddons.JuiceAddons;
 import cn.xiaozhou233.juiceaddons.config.JuiceConfig;
-import cn.xiaozhou233.juiceaddons.module.Category;
 import cn.xiaozhou233.juiceaddons.module.Module;
+import cn.xiaozhou233.juiceaddons.module.ModuleCategory;
 import cn.xiaozhou233.juiceaddons.module.setting.BooleanSetting;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
@@ -29,9 +29,6 @@ import java.util.Set;
 
 /**
  * Combined ender node ESP: block glow and lines share one chunk scan.
- * <p>
- * The module toggle is {@code ender.enderNodeEsp}; glow/line are ClickGUI
- * settings and the chunk scan runs when either feature needs positions.
  */
 @Environment(EnvType.CLIENT)
 public class EnderNodeESP extends Module {
@@ -56,9 +53,7 @@ public class EnderNodeESP extends Module {
     private Set<BlockPos> foundBlocks = Set.of();
 
     public EnderNodeESP() {
-        super("EnderNodeESP", "Ender node glow and line ESP.", Category.HUNTING,
-                () -> JuiceConfig.get().ender.enderNodeEsp,
-                value -> JuiceConfig.get().ender.enderNodeEsp = value);
+        super("EnderNodeESP", "Ender node glow and line ESP.", ModuleCategory.HUNTING, false);
 
         this.addSetting(new BooleanSetting("Glow",
                 "Outline ender node blocks (purple terracotta) through walls.",

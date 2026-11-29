@@ -16,13 +16,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 
-/**
- * Top level configuration, persisted as {@code config/juiceaddons.json}.
- * <p>
- * The whole file is read and written with Gson; there is no config library in
- * between, the ClickGUI is the only editor. Existing files keep working because
- * the JSON keys ({@code hunting}, {@code ender}, {@code fishing}) did not change.
- */
 @Environment(EnvType.CLIENT)
 public final class JuiceConfig {
     private static final Gson GSON = new GsonBuilder()
@@ -32,12 +25,10 @@ public final class JuiceConfig {
     private static final Path FILE = FabricLoader.getInstance()
             .getConfigDir()
             .resolve("juiceaddons.json");
-    /** Bumped when the saved layout needs a one-time migration. */
-    private static final int CONFIG_VERSION = 1;
 
     private static JuiceConfig instance;
 
-    public int version = 0;
+    public ModulesConfig modules = new ModulesConfig();
 
     public Hunting hunting = new Hunting();
 
@@ -45,14 +36,11 @@ public final class JuiceConfig {
 
     public Fishing fishing = new Fishing();
 
-    public Hud hud = new Hud();
-
     public GuiConfig gui = new GuiConfig();
 
     public JuiceConfig() {
     }
 
-    /** Returns the live config, loading it on first access. */
     public static JuiceConfig get() {
         if (instance == null) {
             load();
@@ -60,7 +48,6 @@ public final class JuiceConfig {
         return instance;
     }
 
-    /** Reads the config file. A broken file falls back to defaults instead of crashing. */
     public static void load() {
         JuiceConfig loaded = null;
 
@@ -73,12 +60,9 @@ public final class JuiceConfig {
         }
 
         instance = loaded == null ? new JuiceConfig() : loaded;
-        if (instance.normalize()) {
-            save();
-        }
+        instance.normalize();
     }
 
-    /** Writes the config atomically (temp file + move) so a crash cannot truncate it. */
     public static void save() {
         JuiceConfig config = get();
         config.normalize();
@@ -101,8 +85,10 @@ public final class JuiceConfig {
         }
     }
 
-    /** Fills in everything Gson may have left null (hand edited or old files). */
-    private boolean normalize() {
+    private void normalize() {
+        if (this.modules == null) {
+            this.modules = new ModulesConfig();
+        }
         if (this.hunting == null) {
             this.hunting = new Hunting();
         }
@@ -112,36 +98,11 @@ public final class JuiceConfig {
         if (this.fishing == null) {
             this.fishing = new Fishing();
         }
-        if (this.hud == null) {
-            this.hud = new Hud();
-        }
         if (this.gui == null) {
             this.gui = new GuiConfig();
         }
+
+        this.modules.normalize();
         this.gui.normalize();
-
-        if (this.version < CONFIG_VERSION) {
-            this.migrate();
-            this.version = CONFIG_VERSION;
-            return true;
-        }
-        return false;
-    }
-
-    /**
-     * One-time migration from the separate Glow/Line modules to the merged
-     * ESP modules. Sub-feature flags keep their old field names, so only the
-     * master switches and the old module keybinds need moving.
-     */
-    private void migrate() {
-        if (!this.hunting.shulkerEsp) {
-            this.hunting.shulkerEsp = this.hunting.glowShulker || this.hunting.lineToShulker;
-        }
-        if (!this.ender.enderNodeEsp) {
-            this.ender.enderNodeEsp = this.ender.glowEnderNode || this.ender.lineToEnderNode;
-        }
-
-        this.gui.mergeKeybind("ShulkerESP", "Glow Shulker", "Line to Shulker");
-        this.gui.mergeKeybind("EnderNodeESP", "Glow EnderNode", "Line to EnderNode");
     }
 }

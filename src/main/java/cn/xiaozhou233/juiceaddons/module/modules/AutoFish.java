@@ -5,8 +5,8 @@ import cn.xiaozhou233.juiceaddons.config.Fishing;
 import cn.xiaozhou233.juiceaddons.config.JuiceConfig;
 import cn.xiaozhou233.juiceaddons.mixin.FishingHookAccessor;
 import cn.xiaozhou233.juiceaddons.mixin.MinecraftAccessor;
-import cn.xiaozhou233.juiceaddons.module.Category;
 import cn.xiaozhou233.juiceaddons.module.Module;
+import cn.xiaozhou233.juiceaddons.module.ModuleCategory;
 import cn.xiaozhou233.juiceaddons.module.setting.BooleanSetting;
 import cn.xiaozhou233.juiceaddons.module.setting.NumberSetting;
 import cn.xiaozhou233.juiceaddons.util.Clock;
@@ -77,9 +77,7 @@ public class AutoFish extends Module {
     private int scanTicker;
 
     public AutoFish() {
-        super("Auto Fish", "Automatically throws and retrieves the fishing rod.", Category.FISHING,
-                () -> JuiceConfig.get().fishing.autoFish,
-                value -> JuiceConfig.get().fishing.autoFish = value);
+        super("Auto Fish", "Automatically throws and retrieves the fishing rod.", ModuleCategory.FISHING, false);
         instance = this;
 
         ClientTickEvents.START_CLIENT_TICK.register(client -> manualUseThisTick = false);
@@ -170,7 +168,16 @@ public class AutoFish extends Module {
     }
 
     @Override
-    protected void onToggled(boolean enabled) {
+    protected void onEnable() {
+        this.notifyToggle(true);
+    }
+
+    @Override
+    protected void onDisable() {
+        this.notifyToggle(false);
+    }
+
+    private void notifyToggle(boolean enabled) {
         LocalPlayer player = this.mc().player;
         if (player == null) {
             return;

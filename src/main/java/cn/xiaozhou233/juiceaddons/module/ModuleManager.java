@@ -7,23 +7,19 @@ import cn.xiaozhou233.juiceaddons.module.modules.AutoFish;
 import cn.xiaozhou233.juiceaddons.module.modules.DynamicIslandModule;
 import cn.xiaozhou233.juiceaddons.module.modules.EnderNodeESP;
 import cn.xiaozhou233.juiceaddons.module.modules.ShulkerESP;
+import cn.xiaozhou233.juiceaddons.module.setting.Setting;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * Registry and tick driver for all {@link Module}s.
- * Register new modules in {@link #init()}.
- */
 @Environment(EnvType.CLIENT)
 public final class ModuleManager {
     private static final List<Module> MODULES = new ArrayList<>();
@@ -46,25 +42,48 @@ public final class ModuleManager {
     }
 
     public static <T extends Module> T register(T module) {
+        for (Module existing : MODULES) {
+            if (existing == module || existing.getClass() == module.getClass()) {
+                throw new IllegalArgumentException("Module already registered: " + module.getName());
+            }
+            if (existing.getName().equalsIgnoreCase(module.getName())) {
+                throw new IllegalArgumentException("Duplicate module name: " + module.getName());
+            }
+        }
+
         MODULES.add(module);
         return module;
     }
 
     public static List<Module> getModules() {
-        return Collections.unmodifiableList(MODULES);
+        return List.copyOf(MODULES);
     }
 
-    public static List<Module> getModules(Category category) {
+    public static List<Module> getModules(ModuleCategory category) {
         List<Module> result = new ArrayList<>();
+
         for (Module module : MODULES) {
             if (module.getCategory() == category) {
                 result.add(module);
             }
         }
-        return result;
+
+        return List.copyOf(result);
     }
 
-    public static Module getByName(String name) {
+    public static List<Module> getEnabledModules() {
+        List<Module> result = new ArrayList<>();
+
+        for (Module module : MODULES) {
+            if (module.isEnabled()) {
+                result.add(module);
+            }
+        }
+
+        return List.copyOf(result);
+    }
+
+    public static Module getModule(String name) {
         for (Module module : MODULES) {
             if (module.getName().equalsIgnoreCase(name)) {
                 return module;
@@ -73,7 +92,109 @@ public final class ModuleManager {
         return null;
     }
 
-    /** Ticks every module once. Called from the client tick event. */
+    @SuppressWarnings("unchecked")
+    public static <T extends Module> T getModule(Class<T> type) {
+        for (Module module : MODULES) {
+            if (type.isInstance(module)) {
+                return (T) module;
+            }
+        }
+        return null;
+    }
+
+    public static boolean isEnabled(String name) {
+        Module module = getModule(name);
+        return module != null && module.isEnabled();
+    }
+
+    public static boolean isEnabled(Class<? extends Module> type) {
+        Module module = getModule(type);
+        return module != null && module.isEnabled();
+    }
+
+    public static boolean setEnabled(String name, boolean enabled) {
+        Module module = getModule(name);
+        if (module == null) {
+            return false;
+        }
+
+        module.setEnabled(enabled);
+        return true;
+    }
+
+    public static boolean setEnabled(Class<? extends Module> type, boolean enabled) {
+        Module module = getModule(type);
+        if (module == null) {
+            return false;
+        }
+
+        module.setEnabled(enabled);
+        return true;
+    }
+
+    public static boolean toggle(String name) {
+        Module module = getModule(name);
+        if (module == null) {
+            return false;
+        }
+
+        module.toggle();
+        return true;
+    }
+
+    public static boolean toggle(Class<? extends Module> type) {
+        Module module = getModule(type);
+        if (module == null) {
+            return false;
+        }
+
+        module.toggle();
+        return true;
+    }
+
+    public static List<Setting<?>> getSettings() {
+        List<Setting<?>> result = new ArrayList<>();
+
+        for (Module module : MODULES) {
+            result.addAll(module.getSettings());
+        }
+
+        return List.copyOf(result);
+    }
+
+    public static Setting<?> getSetting(Module module, String settingName) {
+        if (module == null) {
+            return null;
+        }
+
+        for (Setting<?> setting : module.getSettings()) {
+            if (setting.getName().equalsIgnoreCase(settingName)) {
+                return setting;
+            }
+        }
+        return null;
+    }
+
+    public static Setting<?> getSetting(String moduleName, String settingName) {
+        return getSetting(getModule(moduleName), settingName);
+    }
+
+    public static void resetAllSettings() {
+        for (Module module : MODULES) {
+            for (Setting<?> setting : module.getSettings()) {
+                setting.reset();
+            }
+        }
+
+        JuiceConfig.save();
+    }
+
+    public static void disableAll() {
+        for (Module module : getEnabledModules()) {
+            module.setEnabled(false);
+        }
+    }
+
     public static void tick() {
         for (Module module : MODULES) {
             try {
@@ -86,11 +207,6 @@ public final class ModuleManager {
         pollKeybinds();
     }
 
-    /**
-     * Polls the GLFW keyboard for module keybinds. Using raw key state instead of
-     * a registered {@code KeyMapping} keeps the vanilla controls list clean; an
-     * edge check (down now, up last tick) makes each press toggle exactly once.
-     */
     private static void pollKeybinds() {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.player == null) {
@@ -102,7 +218,6 @@ public final class ModuleManager {
         boolean canToggle = minecraft.gui.screen() == null && minecraft.getWindow() != null;
         Set<Integer> seen = new HashSet<>();
 
-        boolean changed = false;
         for (Module module : MODULES) {
             int key = gui.keybind(module.getName());
             if (key < 0) {
@@ -113,7 +228,6 @@ public final class ModuleManager {
             boolean wasDown = KEY_STATES.getOrDefault(key, false);
             if (canToggle && down && !wasDown) {
                 module.toggle();
-                changed = true;
             }
 
             KEY_STATES.put(key, down);
@@ -121,18 +235,5 @@ public final class ModuleManager {
         }
 
         KEY_STATES.keySet().retainAll(seen);
-
-        if (changed) {
-            JuiceConfig.save();
-        }
-    }
-
-    public static Module getModule(Class<? extends Module> clazz) {
-        for (Module module : MODULES) {
-            if (module.getClass() == clazz) {
-                return module;
-            }
-        }
-        return null;
     }
 }
