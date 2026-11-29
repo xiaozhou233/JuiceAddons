@@ -1,6 +1,7 @@
 package cn.xiaozhou233.juiceaddons.module;
 
 import cn.xiaozhou233.juiceaddons.JuiceAddons;
+import cn.xiaozhou233.juiceaddons.module.modules.AutoFish;
 import cn.xiaozhou233.juiceaddons.module.modules.GlowEnderNode;
 import cn.xiaozhou233.juiceaddons.module.modules.GlowShulker;
 import cn.xiaozhou233.juiceaddons.module.modules.LineToEnderNode;
@@ -34,6 +35,7 @@ public final class ModuleManager {
         register(new LineToShulker());
         register(new GlowEnderNode());
         register(new LineToEnderNode());
+        register(new AutoFish());
     }
 
     public static <T extends Module> T register(T module) {

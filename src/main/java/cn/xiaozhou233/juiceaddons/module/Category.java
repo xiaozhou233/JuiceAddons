@@ -4,7 +4,8 @@ package cn.xiaozhou233.juiceaddons.module;
  * Module categories. New modules are grouped by this value.
  */
 public enum Category {
-    HUNTING("Hunting");
+    HUNTING("Hunting"),
+    FISHING("Fishing");
 
     private final String displayName;
 

@@ -38,6 +38,9 @@ public class JuiceConfig {
     @SerialEntry
     public Ender ender = new Ender();
 
+    @SerialEntry
+    public Fishing fishing = new Fishing();
+
     public JuiceConfig() {
     }
 
@@ -49,6 +52,7 @@ public class JuiceConfig {
             General.build(defaults, config, builder);
             Hunting.build(defaults, config, builder);
             Ender.build(defaults, config, builder);
+            Fishing.build(defaults, config, builder);
 
             return builder;
         });
