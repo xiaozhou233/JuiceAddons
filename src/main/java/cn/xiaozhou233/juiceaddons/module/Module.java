@@ -10,6 +10,7 @@ import net.minecraft.client.Minecraft;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 @Environment(EnvType.CLIENT)
 public abstract class Module {
@@ -79,8 +80,29 @@ public abstract class Module {
     }
 
     protected <S extends Setting<?>> S addSetting(S setting) {
+        for (Setting<?> existing : this.settings) {
+            if (existing.getId().equals(setting.getId())) {
+                throw new IllegalArgumentException("Duplicate setting id '" + setting.getId()
+                        + "' in module " + this.name);
+            }
+        }
+
+        setting.attach(this.name);
         this.settings.add(setting);
         return setting;
+    }
+
+    public void loadSettings(Map<String, Object> stored) {
+        if (stored == null || stored.isEmpty()) {
+            return;
+        }
+
+        for (Setting<?> setting : this.settings) {
+            Object raw = stored.get(setting.getId());
+            if (raw != null) {
+                setting.applyStored(raw);
+            }
+        }
     }
 
     public void tick() {

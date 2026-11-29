@@ -1,7 +1,6 @@
 package cn.xiaozhou233.juiceaddons.ui.hud;
 
 import cn.xiaozhou233.juiceaddons.JuiceAddons;
-import cn.xiaozhou233.juiceaddons.config.Fishing;
 import cn.xiaozhou233.juiceaddons.config.GuiConfig;
 import cn.xiaozhou233.juiceaddons.config.JuiceConfig;
 import cn.xiaozhou233.juiceaddons.module.modules.AutoFish;
@@ -56,11 +55,6 @@ public final class FishTimerHud implements HudElement {
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
         if (HudRender.isSuppressed() || !visible) {
-            return;
-        }
-
-        Fishing cfg = JuiceConfig.get().fishing;
-        if (!cfg.showFishTimerHud) {
             return;
         }
 

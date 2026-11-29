@@ -1,7 +1,6 @@
 package cn.xiaozhou233.juiceaddons.module.modules;
 
 import cn.xiaozhou233.juiceaddons.JuiceAddons;
-import cn.xiaozhou233.juiceaddons.config.JuiceConfig;
 import cn.xiaozhou233.juiceaddons.mixin.EntityAccessor;
 import cn.xiaozhou233.juiceaddons.module.Module;
 import cn.xiaozhou233.juiceaddons.module.ModuleCategory;
@@ -30,29 +29,23 @@ public class ShulkerESP extends Module {
     /** Whether we flagged any shulker on the previous tick (for the cleanup pass). */
     private boolean applied;
 
+    private final BooleanSetting glow = addSetting(new BooleanSetting("glowShulker",
+            "Glow", "Outline every shulker through walls.", "", false));
+    private final BooleanSetting line = addSetting(new BooleanSetting("lineToShulker",
+            "Line", "Draw a line from the player to every shulker.", "", false));
+
     public ShulkerESP() {
         super("ShulkerESP", "Shulker glow and line ESP.", ModuleCategory.HUNTING, false);
-
-        this.addSetting(new BooleanSetting("Glow",
-                "Outline every shulker through walls.",
-                "", false,
-                () -> JuiceConfig.get().hunting.glowShulker,
-                value -> JuiceConfig.get().hunting.glowShulker = value));
-        this.addSetting(new BooleanSetting("Line",
-                "Draw a line from the player to every shulker.",
-                "", false,
-                () -> JuiceConfig.get().hunting.lineToShulker,
-                value -> JuiceConfig.get().hunting.lineToShulker = value));
 
         LevelRenderEvents.BEFORE_GIZMOS.register(context -> this.renderLines());
     }
 
     @Override
     public void tick() {
-        boolean glow = this.isEnabled() && JuiceConfig.get().hunting.glowShulker;
+        boolean glowEnabled = this.isEnabled() && this.glow.get();
 
         // Nothing to do when disabled and we already cleared everything.
-        if (!glow && !this.applied) {
+        if (!glowEnabled && !this.applied) {
             return;
         }
 
@@ -61,16 +54,16 @@ public class ShulkerESP extends Module {
             for (Entity entity : level.entitiesForRendering()) {
                 if (entity instanceof Shulker shulker) {
                     // Client-side only: flag 6 is what Entity.isCurrentlyGlowing() reads on the client.
-                    ((EntityAccessor) shulker).callSetSharedFlag(FLAG_GLOWING, glow);
+                    ((EntityAccessor) shulker).callSetSharedFlag(FLAG_GLOWING, glowEnabled);
                 }
             }
         }
 
-        this.applied = glow;
+        this.applied = glowEnabled;
     }
 
     private void renderLines() {
-        if (!this.isEnabled() || !JuiceConfig.get().hunting.lineToShulker) {
+        if (!this.isEnabled() || !this.line.get()) {
             return;
         }
 

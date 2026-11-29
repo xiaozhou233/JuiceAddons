@@ -39,6 +39,10 @@ public final class ModuleManager {
         register(new EnderNodeESP());
         register(new DynamicIslandModule());
         register(new AutoFish());
+
+        for (Module module : MODULES) {
+            module.loadSettings(JuiceConfig.get().modules.settingsFor(module.getName()));
+        }
     }
 
     public static <T extends Module> T register(T module) {
@@ -168,7 +172,8 @@ public final class ModuleManager {
         }
 
         for (Setting<?> setting : module.getSettings()) {
-            if (setting.getName().equalsIgnoreCase(settingName)) {
+            if (setting.getId().equalsIgnoreCase(settingName)
+                    || setting.getName().equalsIgnoreCase(settingName)) {
                 return setting;
             }
         }

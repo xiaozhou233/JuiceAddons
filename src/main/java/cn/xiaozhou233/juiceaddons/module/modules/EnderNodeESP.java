@@ -1,7 +1,6 @@
 package cn.xiaozhou233.juiceaddons.module.modules;
 
 import cn.xiaozhou233.juiceaddons.JuiceAddons;
-import cn.xiaozhou233.juiceaddons.config.JuiceConfig;
 import cn.xiaozhou233.juiceaddons.module.Module;
 import cn.xiaozhou233.juiceaddons.module.ModuleCategory;
 import cn.xiaozhou233.juiceaddons.module.setting.BooleanSetting;
@@ -52,19 +51,13 @@ public class EnderNodeESP extends Module {
     private int tickCounter;
     private Set<BlockPos> foundBlocks = Set.of();
 
+    private final BooleanSetting glow = addSetting(new BooleanSetting("glowEnderNode",
+            "Glow", "Outline ender node blocks (purple terracotta) through walls.", "", false));
+    private final BooleanSetting line = addSetting(new BooleanSetting("lineToEnderNode",
+            "Line", "Draw a line from the player to every detected ender node.", "", false));
+
     public EnderNodeESP() {
         super("EnderNodeESP", "Ender node glow and line ESP.", ModuleCategory.HUNTING, false);
-
-        this.addSetting(new BooleanSetting("Glow",
-                "Outline ender node blocks (purple terracotta) through walls.",
-                "", false,
-                () -> JuiceConfig.get().ender.glowEnderNode,
-                value -> JuiceConfig.get().ender.glowEnderNode = value));
-        this.addSetting(new BooleanSetting("Line",
-                "Draw a line from the player to every detected ender node.",
-                "", false,
-                () -> JuiceConfig.get().ender.lineToEnderNode,
-                value -> JuiceConfig.get().ender.lineToEnderNode = value));
 
         // Rendered while the gizmo collector is still open so the boxes/lines can be
         // drawn always-on-top (visible through walls).
@@ -74,7 +67,7 @@ public class EnderNodeESP extends Module {
     @Override
     public void tick() {
         boolean needTargets = this.isEnabled()
-                && (JuiceConfig.get().ender.glowEnderNode || JuiceConfig.get().ender.lineToEnderNode);
+                && (this.glow.get() || this.line.get());
 
         ClientLevel level = this.mc().level;
         Minecraft minecraft = Minecraft.getInstance();
@@ -158,9 +151,9 @@ public class EnderNodeESP extends Module {
             return;
         }
 
-        boolean glow = JuiceConfig.get().ender.glowEnderNode;
-        boolean line = JuiceConfig.get().ender.lineToEnderNode;
-        if (!glow && !line) {
+        boolean glowEnabled = this.glow.get();
+        boolean lineEnabled = this.line.get();
+        if (!glowEnabled && !lineEnabled) {
             return;
         }
 
@@ -171,7 +164,7 @@ public class EnderNodeESP extends Module {
         }
 
         try {
-            if (glow) {
+            if (glowEnabled) {
                 for (BlockPos pos : this.foundBlocks) {
                     // setAlwaysOnTop disables the depth test, so the glow is drawn
                     // through walls instead of being hidden by them.
@@ -180,7 +173,7 @@ public class EnderNodeESP extends Module {
                 }
             }
 
-            if (line) {
+            if (lineEnabled) {
                 // Use the same interpolation the camera uses, otherwise the line jitters.
                 float partialTick = this.mc().getDeltaTracker().getGameTimeDeltaPartialTick(true);
                 Vec3 start = player.getEyePosition(partialTick)

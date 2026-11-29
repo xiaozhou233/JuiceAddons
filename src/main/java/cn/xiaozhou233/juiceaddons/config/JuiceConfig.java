@@ -30,12 +30,6 @@ public final class JuiceConfig {
 
     public ModulesConfig modules = new ModulesConfig();
 
-    public Hunting hunting = new Hunting();
-
-    public Ender ender = new Ender();
-
-    public Fishing fishing = new Fishing();
-
     public GuiConfig gui = new GuiConfig();
 
     public JuiceConfig() {
@@ -88,15 +82,6 @@ public final class JuiceConfig {
     private void normalize() {
         if (this.modules == null) {
             this.modules = new ModulesConfig();
-        }
-        if (this.hunting == null) {
-            this.hunting = new Hunting();
-        }
-        if (this.ender == null) {
-            this.ender = new Ender();
-        }
-        if (this.fishing == null) {
-            this.fishing = new Fishing();
         }
         if (this.gui == null) {
             this.gui = new GuiConfig();
