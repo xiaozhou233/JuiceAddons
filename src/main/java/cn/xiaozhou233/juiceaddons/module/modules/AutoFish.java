@@ -7,6 +7,8 @@ import cn.xiaozhou233.juiceaddons.mixin.FishingHookAccessor;
 import cn.xiaozhou233.juiceaddons.mixin.MinecraftAccessor;
 import cn.xiaozhou233.juiceaddons.module.Category;
 import cn.xiaozhou233.juiceaddons.module.Module;
+import cn.xiaozhou233.juiceaddons.module.setting.BooleanSetting;
+import cn.xiaozhou233.juiceaddons.module.setting.NumberSetting;
 import cn.xiaozhou233.juiceaddons.util.Clock;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
@@ -81,6 +83,81 @@ public class AutoFish extends Module {
         instance = this;
 
         ClientTickEvents.START_CLIENT_TICK.register(client -> manualUseThisTick = false);
+
+        this.registerSettings();
+    }
+
+    private void registerSettings() {
+        // ---- Throw ---------------------------------------------------------
+        this.addSetting(new BooleanSetting("Auto Throw",
+                "Throw the rod again after a catch (or when no hook is out).",
+                "Throw", true,
+                () -> JuiceConfig.get().fishing.autoThrow,
+                value -> JuiceConfig.get().fishing.autoThrow = value));
+        this.addSetting(NumberSetting.integer("Auto Throw Delay (ms)",
+                "Minimum time between a catch and the next throw.",
+                "Throw", 100, 0, 60000,
+                () -> JuiceConfig.get().fishing.autoThrowDelay,
+                value -> JuiceConfig.get().fishing.autoThrowDelay = value));
+        this.addSetting(NumberSetting.integer("Auto Throw First Delay (ms)",
+                "Delay after switching to a fishing rod before the first throw.",
+                "Throw", 500, 0, 60000,
+                () -> JuiceConfig.get().fishing.autoThrowFirstDelay,
+                value -> JuiceConfig.get().fishing.autoThrowFirstDelay = value));
+        this.addSetting(new BooleanSetting("Do Not Wait Hook Dead",
+                "Throw immediately instead of waiting for the old bobber to disappear.",
+                "Throw", false,
+                () -> JuiceConfig.get().fishing.doNotWaitHookDead,
+                value -> JuiceConfig.get().fishing.doNotWaitHookDead = value));
+
+        // ---- Catch ---------------------------------------------------------
+        this.addSetting(new BooleanSetting("Auto Catch",
+                "Retrieve the rod automatically when a fish bites.",
+                "Catch", true,
+                () -> JuiceConfig.get().fishing.autoCatch,
+                value -> JuiceConfig.get().fishing.autoCatch = value));
+        this.addSetting(NumberSetting.integer("Auto Catch Delay (ms)",
+                "Minimum time between a throw and the next catch.",
+                "Catch", 0, 0, 60000,
+                () -> JuiceConfig.get().fishing.autoCatchDelay,
+                value -> JuiceConfig.get().fishing.autoCatchDelay = value));
+        this.addSetting(new BooleanSetting("Use Bobber Bite Check",
+                "Use the vanilla bobber bite state (FishingHook.DATA_BITING).",
+                "Catch", true,
+                () -> JuiceConfig.get().fishing.useBiteCheck,
+                value -> JuiceConfig.get().fishing.useBiteCheck = value));
+        this.addSetting(new BooleanSetting("Use Note Sound Check",
+                "SkyBlock 'Fishing Sound': note block pling at 100% volume and pitch.",
+                "Catch", true,
+                () -> JuiceConfig.get().fishing.useNoteSoundCheck,
+                value -> JuiceConfig.get().fishing.useNoteSoundCheck = value));
+        this.addSetting(new BooleanSetting("Use Player Swim Sound Check",
+                "Treat a player splash very close to the bobber as a bite.",
+                "Catch", false,
+                () -> JuiceConfig.get().fishing.useSwimSoundCheck,
+                value -> JuiceConfig.get().fishing.useSwimSoundCheck = value));
+        this.addSetting(new NumberSetting("Expand Swim Sound Check Range",
+                "How far a splash may be from the bobber and still count.",
+                "Catch", 0.01D, 0.0D, 4.0D, 0.01D, false,
+                () -> JuiceConfig.get().fishing.expandSwimSoundCheckRange,
+                value -> JuiceConfig.get().fishing.expandSwimSoundCheckRange = value));
+        this.addSetting(new BooleanSetting("Use Fish Timer Check",
+                "SkyBlock 'Fishing Timer': catch when the hologram above the bobber shows '!!!'.",
+                "Catch", true,
+                () -> JuiceConfig.get().fishing.useFishTimerCheck,
+                value -> JuiceConfig.get().fishing.useFishTimerCheck = value));
+
+        // ---- HUD / Debug ---------------------------------------------------
+        this.addSetting(new BooleanSetting("Show Fish Timer HUD",
+                "Show the value of the SkyBlock fishing timer on screen.",
+                "HUD / Debug", true,
+                () -> JuiceConfig.get().fishing.showFishTimerHud,
+                value -> JuiceConfig.get().fishing.showFishTimerHud = value));
+        this.addSetting(new BooleanSetting("Verbose",
+                "Log every throw, catch and detected sound to the game log.",
+                "HUD / Debug", false,
+                () -> JuiceConfig.get().fishing.verbose,
+                value -> JuiceConfig.get().fishing.verbose = value));
     }
 
     public static String getTimerText() {

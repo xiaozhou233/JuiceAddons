@@ -2,9 +2,9 @@ package cn.xiaozhou233.juiceaddons.ui.hud;
 
 import cn.xiaozhou233.juiceaddons.JuiceAddons;
 import cn.xiaozhou233.juiceaddons.config.Fishing;
+import cn.xiaozhou233.juiceaddons.config.GuiConfig;
 import cn.xiaozhou233.juiceaddons.config.JuiceConfig;
 import cn.xiaozhou233.juiceaddons.module.modules.AutoFish;
-import cn.xiaozhou233.juiceaddons.render.Render2D;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.minecraft.client.DeltaTracker;
@@ -15,13 +15,10 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
  * Small centered pill that mirrors the SkyBlock fishing timer hologram.
  * <p>
  * It is registered once and decides every frame whether it should draw, so
- * toggling the option in the config screen takes effect immediately.
+ * toggling the option in the ClickGUI takes effect immediately. Its position is
+ * stored in {@link GuiConfig} and can be dragged in the ClickGUI HUD editor.
  */
 public final class FishTimerHud implements HudElement {
-    private static final int Y = 34;
-    private static final int HEIGHT = 14;
-    private static final int BACKGROUND = 0xB4282828;
-    private static final int TEXT_COLOR = 0xFFFFE066;
 
     public static void register() {
         HudElementRegistry.addLast(JuiceAddons.id("juiceaddons.fish_timer"), new FishTimerHud());
@@ -32,6 +29,10 @@ public final class FishTimerHud implements HudElement {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
+        if (HudRender.isSuppressed()) {
+            return;
+        }
+
         Fishing cfg = JuiceConfig.get().fishing;
         if (!cfg.showFishTimerHud) {
             return;
@@ -44,10 +45,11 @@ public final class FishTimerHud implements HudElement {
         }
 
         int screenWidth = minecraft.getWindow().getGuiScaledWidth();
-        int boxWidth = minecraft.font.width(text) + 16;
-        int x = (screenWidth - boxWidth) / 2;
+        int boxWidth = HudRender.timerWidth(minecraft.font, text);
 
-        Render2D.fillRoundedRect(graphics, x, Y, boxWidth, HEIGHT, 4, BACKGROUND);
-        Render2D.textCentered(graphics, minecraft.font, text, screenWidth / 2, Y + 3, TEXT_COLOR);
+        GuiConfig.HudPosition position = JuiceConfig.get().gui.fishTimer;
+        int x = HudRender.resolveX(position.x, boxWidth, screenWidth);
+
+        HudRender.timer(graphics, minecraft.font, x, position.y, boxWidth, text);
     }
 }

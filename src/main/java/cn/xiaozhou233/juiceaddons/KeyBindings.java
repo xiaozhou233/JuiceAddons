@@ -48,8 +48,8 @@ public final class KeyBindings {
                     continue;
                 }
 
-                //JuiceAddons.setPendingScreen(new ClickGUIScreen());
-                JuiceAddons.setPendingScreen(JuiceConfig.createScreen( null));
+                // Open the mod's ClickGUI instead of a generated config screen.
+                JuiceAddons.setPendingScreen(new ClickGUIScreen());
             }
         });
 
@@ -61,7 +61,7 @@ public final class KeyBindings {
 
                 Fishing cfg = JuiceConfig.get().fishing;
                 cfg.autoFish = !cfg.autoFish;
-                JuiceConfig.HANDLER.save();
+                JuiceConfig.save();
 
                 client.player.sendSystemMessage(Component.literal(
                         "[AutoFish] " + (cfg.autoFish ? "Enabled" : "Disabled")));

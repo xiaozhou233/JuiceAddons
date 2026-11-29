@@ -32,7 +32,7 @@ public class JuiceAddons implements ClientModInitializer {
 		// Proceed with mild caution.
 
 		LOGGER.info("JuiceAddons Init");
-		JuiceConfig.HANDLER.load();
+		JuiceConfig.load();
 
 		ModuleManager.init();
 

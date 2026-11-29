@@ -1,69 +1,112 @@
 package cn.xiaozhou233.juiceaddons.config;
 
 import cn.xiaozhou233.juiceaddons.JuiceAddons;
-import dev.isxander.yacl3.api.YetAnotherConfigLib;
-import dev.isxander.yacl3.config.v2.api.ConfigClassHandler;
-import dev.isxander.yacl3.config.v2.api.SerialEntry;
-import dev.isxander.yacl3.config.v2.api.serializer.GsonConfigSerializerBuilder;
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
+
+import java.io.Reader;
+import java.io.Writer;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 
 /**
- * Top level configuration.
+ * Top level configuration, persisted as {@code config/juiceaddons.json}.
  * <p>
- * Holds one field per category (each category is its own class under
- * {@code config/}) and owns the YACL {@link ConfigClassHandler} that persists
- * everything into {@code config/juiceaddons.json}.
+ * The whole file is read and written with Gson; there is no config library in
+ * between, the ClickGUI is the only editor. Existing files keep working because
+ * the JSON keys ({@code hunting}, {@code ender}, {@code fishing}) did not change.
  */
 @Environment(EnvType.CLIENT)
-public class JuiceConfig {
-    public static final ConfigClassHandler<JuiceConfig> HANDLER = ConfigClassHandler
-            .createBuilder(JuiceConfig.class)
-            .id(Identifier.fromNamespaceAndPath(JuiceAddons.MOD_ID, "config"))
-            .serializer(handler -> GsonConfigSerializerBuilder.create(handler)
-                    .setPath(FabricLoader.getInstance().getConfigDir().resolve("juiceaddons.json"))
-                    .build())
-            .build();
+public final class JuiceConfig {
+    private static final Gson GSON = new GsonBuilder()
+            .setPrettyPrinting()
+            .disableHtmlEscaping()
+            .create();
+    private static final Path FILE = FabricLoader.getInstance()
+            .getConfigDir()
+            .resolve("juiceaddons.json");
 
-    @SerialEntry
-    public General general = new General();
+    private static JuiceConfig instance;
 
-    @SerialEntry
     public Hunting hunting = new Hunting();
 
-    @SerialEntry
     public Ender ender = new Ender();
 
-    @SerialEntry
     public Fishing fishing = new Fishing();
+
+    public GuiConfig gui = new GuiConfig();
 
     public JuiceConfig() {
     }
 
-    /** Builds the whole screen by asking every category to add itself. */
-    public static YetAnotherConfigLib build() {
-        return YetAnotherConfigLib.create(HANDLER, (defaults, config, builder) -> {
-            builder.title(Component.literal("JuiceAddons"));
-
-            General.build(defaults, config, builder);
-            Hunting.build(defaults, config, builder);
-            Ender.build(defaults, config, builder);
-            Fishing.build(defaults, config, builder);
-
-            return builder;
-        });
-    }
-
-    /** Entry point used by ModMenu. */
-    public static Screen createScreen(Screen parent) {
-        return build().generateScreen(parent);
-    }
-
+    /** Returns the live config, loading it on first access. */
     public static JuiceConfig get() {
-        return HANDLER.instance();
+        if (instance == null) {
+            load();
+        }
+        return instance;
+    }
+
+    /** Reads the config file. A broken file falls back to defaults instead of crashing. */
+    public static void load() {
+        JuiceConfig loaded = null;
+
+        if (Files.exists(FILE)) {
+            try (Reader reader = Files.newBufferedReader(FILE, StandardCharsets.UTF_8)) {
+                loaded = GSON.fromJson(reader, JuiceConfig.class);
+            } catch (Exception exception) {
+                JuiceAddons.LOGGER.error("Failed to read {}, using defaults", FILE, exception);
+            }
+        }
+
+        instance = loaded == null ? new JuiceConfig() : loaded;
+        instance.normalize();
+    }
+
+    /** Writes the config atomically (temp file + move) so a crash cannot truncate it. */
+    public static void save() {
+        JuiceConfig config = get();
+        config.normalize();
+
+        try {
+            Files.createDirectories(FILE.getParent());
+            Path temp = FILE.resolveSibling(FILE.getFileName() + ".tmp");
+
+            try (Writer writer = Files.newBufferedWriter(temp, StandardCharsets.UTF_8)) {
+                GSON.toJson(config, writer);
+            }
+
+            try {
+                Files.move(temp, FILE, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException | FileAlreadyExistsException ignored) {
+                Files.move(temp, FILE, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } catch (Exception exception) {
+            JuiceAddons.LOGGER.error("Failed to save {}", FILE, exception);
+        }
+    }
+
+    /** Fills in everything Gson may have left null (hand edited or old files). */
+    private void normalize() {
+        if (this.hunting == null) {
+            this.hunting = new Hunting();
+        }
+        if (this.ender == null) {
+            this.ender = new Ender();
+        }
+        if (this.fishing == null) {
+            this.fishing = new Fishing();
+        }
+        if (this.gui == null) {
+            this.gui = new GuiConfig();
+        }
+        this.gui.normalize();
     }
 }

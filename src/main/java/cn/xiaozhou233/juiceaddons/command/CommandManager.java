@@ -1,7 +1,7 @@
 package cn.xiaozhou233.juiceaddons.command;
 
 import cn.xiaozhou233.juiceaddons.JuiceAddons;
-import cn.xiaozhou233.juiceaddons.config.JuiceConfig;
+import cn.xiaozhou233.juiceaddons.ui.clickgui.ClickGUIScreen;
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.context.CommandContext;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
@@ -35,7 +35,7 @@ public class CommandManager {
     }
 
     private static int execute(CommandContext<FabricClientCommandSource> context) {
-        JuiceAddons.setPendingScreen(JuiceConfig.createScreen(null));
+        JuiceAddons.setPendingScreen(new ClickGUIScreen());
         return Command.SINGLE_SUCCESS;
     }
 }

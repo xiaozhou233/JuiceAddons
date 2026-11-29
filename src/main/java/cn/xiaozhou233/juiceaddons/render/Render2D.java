@@ -208,6 +208,11 @@ public final class Render2D {
         g.text(font, text, x, y, color);
     }
 
+    public static void text(GuiGraphicsExtractor g, Font font,
+                            String text, int x, int y, int color, boolean dropShadow) {
+        g.text(font, text, x, y, color, dropShadow);
+    }
+
     public static void textCentered(GuiGraphicsExtractor g, Font font,
                                     String text, int centerX, int y, int color) {
         g.centeredText(font, text, centerX, y, color);
@@ -216,6 +221,11 @@ public final class Render2D {
     public static void textRight(GuiGraphicsExtractor g, Font font,
                                  String text, int rightX, int y, int color) {
         g.text(font, text, rightX - font.width(text), y, color);
+    }
+
+    public static void textRight(GuiGraphicsExtractor g, Font font,
+                                 String text, int rightX, int y, int color, boolean dropShadow) {
+        g.text(font, text, rightX - font.width(text), y, color, dropShadow);
     }
 
     public static void textWithBackground(GuiGraphicsExtractor g, Font font,

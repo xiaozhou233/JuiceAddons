@@ -4,6 +4,14 @@
 
 For setup instructions, please see the [Fabric Documentation page](https://docs.fabricmc.net/develop/getting-started/creating-a-project#setting-up) related to the IDE that you are using.
 
+## Usage
+
+- Press `` ` `` to open the ClickGUI (also available from Mod Menu and `/juiceaddons`).
+- Left click a module to toggle it, right click (or the arrow) to expand its settings.
+- Click the keybind chip on the right of a row, then press a key to bind it; ESC clears it.
+- Use the search bar to filter modules; ESC leaves the search field first.
+- `HUD Editor` (top right) lets you drag the DynamicIsland / FishTimer pills into place; right click resets one.
+
 ## License
 
 This template is available under the CC0 license. Feel free to learn from it and incorporate it in your own projects.

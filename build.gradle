@@ -12,13 +12,6 @@ repositories {
 
 	repositories {
 		maven {
-			name 'Xander Maven'
-			url 'https://maven.isxander.dev/releases'
-		}
-	}
-
-	repositories {
-		maven {
 			name = "Terraformers"
 			url = "https://maven.terraformersmc.com/"
 		}
@@ -39,7 +32,6 @@ dependencies {
 	annotationProcessor("org.projectlombok:lombok:1.18.48")
 
 	implementation "com.terraformersmc:modmenu:${project.modmenu_version}"
-	implementation "dev.isxander:yet-another-config-lib:${project.yacl_version}"
 }
 
 processResources {

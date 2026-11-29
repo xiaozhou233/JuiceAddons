@@ -1,9 +1,13 @@
 package cn.xiaozhou233.juiceaddons.module;
 
+import cn.xiaozhou233.juiceaddons.module.setting.Setting;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -21,6 +25,7 @@ public abstract class Module {
     private final Category category;
     private final Supplier<Boolean> enabledGetter;
     private final Consumer<Boolean> enabledSetter;
+    private final List<Setting<?>> settings = new ArrayList<>();
 
     protected Module(String name, String description, Category category,
                      Supplier<Boolean> enabledGetter, Consumer<Boolean> enabledSetter) {
@@ -55,6 +60,16 @@ public abstract class Module {
 
     public void toggle() {
         this.setEnabled(!this.isEnabled());
+    }
+
+    /** Values rendered as sliders/toggles inside this module's ClickGUI popup. */
+    public List<Setting<?>> getSettings() {
+        return Collections.unmodifiableList(this.settings);
+    }
+
+    protected <S extends Setting<?>> S addSetting(S setting) {
+        this.settings.add(setting);
+        return setting;
     }
 
     /**
