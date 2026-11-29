@@ -87,11 +87,6 @@ public class AutoFish extends Module {
         return timerText;
     }
 
-    /** Used by the config screen's "rotate test" button. */
-    public static void rotateTest() {
-        AutoFishAntiAfk.trigger();
-    }
-
     /** Called by the {@code startUseItem} mixin. */
     public static void onManualUse() {
         manualUseThisTick = true;
@@ -130,19 +125,15 @@ public class AutoFish extends Module {
 
         if (level != this.lastLevel) {
             this.lastLevel = level;
-            AutoFishAntiAfk.reset(false);
             this.clearRuntime();
         }
 
         if (!this.isEnabled()) {
             if (this.wasEnabled) {
                 this.wasEnabled = false;
-                AutoFishAntiAfk.reset(cfg.resetFacingWhenNotFishing);
                 this.clearRuntime();
             }
             pendingCatch = false;
-            // Let a "reset facing" rotation finish even after the module is off.
-            AutoFishAntiAfk.tick(player);
             return;
         }
 
@@ -154,7 +145,6 @@ public class AutoFish extends Module {
         // Container screens (inventory, chest, ...) pause the state machine:
         // using an item while a container is open can desync the menu.
         // Other screens, such as the JuiceAddons config GUI, keep fishing.
-        AutoFishAntiAfk.tick(player);
         if (minecraft.gui.screen() instanceof AbstractContainerScreen<?>) {
             pendingCatch = false;
             if (!this.pausedByContainer) {
@@ -174,9 +164,6 @@ public class AutoFish extends Module {
         ItemStack held = player.getMainHandItem();
         boolean holdingRod = held.getItem() instanceof FishingRodItem;
         if (holdingRod != this.heldRod) {
-            if (!holdingRod) {
-                AutoFishAntiAfk.reset(cfg.resetFacingWhenNotFishing);
-            }
             this.heldRod = holdingRod;
             this.throwFirstClock.update();
         }
@@ -412,10 +399,6 @@ public class AutoFish extends Module {
         this.rightClick();
         this.waiting = HookWaitingState.WAITING_DEAD;
         this.throwClock.update();
-
-        if (cfg.antiAfk) {
-            AutoFishAntiAfk.trigger();
-        }
     }
 
     private void doThrow(Fishing cfg, FishingHook hook) {

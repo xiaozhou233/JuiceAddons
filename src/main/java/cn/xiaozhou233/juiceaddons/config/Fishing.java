@@ -1,7 +1,5 @@
 package cn.xiaozhou233.juiceaddons.config;
 
-import cn.xiaozhou233.juiceaddons.module.modules.AutoFish;
-import dev.isxander.yacl3.api.ButtonOption;
 import dev.isxander.yacl3.api.ConfigCategory;
 import dev.isxander.yacl3.api.LabelOption;
 import dev.isxander.yacl3.api.Option;
@@ -10,7 +8,6 @@ import dev.isxander.yacl3.api.YetAnotherConfigLib;
 import dev.isxander.yacl3.api.controller.BooleanControllerBuilder;
 import dev.isxander.yacl3.api.controller.DoubleSliderControllerBuilder;
 import dev.isxander.yacl3.api.controller.IntegerFieldControllerBuilder;
-import dev.isxander.yacl3.api.controller.IntegerSliderControllerBuilder;
 import dev.isxander.yacl3.config.v2.api.SerialEntry;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
@@ -66,23 +63,6 @@ public class Fishing {
 
     @SerialEntry
     public boolean useFishTimerCheck = true;
-
-    // ---- anti afk ---------------------------------------------------------
-
-    @SerialEntry
-    public boolean antiAfk = true;
-
-    @SerialEntry
-    public double antiAfkRotationYaw = 0.5D;
-
-    @SerialEntry
-    public double antiAfkRotationPitch = 0.5D;
-
-    @SerialEntry
-    public int antiAfkRotationTime = 50;
-
-    @SerialEntry
-    public boolean resetFacingWhenNotFishing = false;
 
     // ---- hud / debug ------------------------------------------------------
 
@@ -140,33 +120,6 @@ public class Fishing {
                 .option(boolOption("Use Fish Timer Check",
                         "SkyBlock 'Fishing Timer': catch when the hologram above the bobber shows '!!!'.",
                         def.useFishTimerCheck, () -> cfg.useFishTimerCheck, value -> cfg.useFishTimerCheck = value))
-                .option(LabelOption.create(Component.literal("--- Anti AFK ---")))
-                .option(boolOption("Anti AFK",
-                        "Apply a tiny random rotation after every catch to look active.",
-                        def.antiAfk, () -> cfg.antiAfk, value -> cfg.antiAfk = value))
-                .option(doubleSliderOption("Anti AFK Rotation Yaw",
-                        "Maximum random yaw offset in degrees.",
-                        def.antiAfkRotationYaw, 0.0D, 180.0D, 0.1D,
-                        () -> cfg.antiAfkRotationYaw, value -> cfg.antiAfkRotationYaw = value))
-                .option(doubleSliderOption("Anti AFK Rotation Pitch",
-                        "Maximum random pitch offset in degrees.",
-                        def.antiAfkRotationPitch, 0.0D, 90.0D, 0.1D,
-                        () -> cfg.antiAfkRotationPitch, value -> cfg.antiAfkRotationPitch = value))
-                .option(intSliderOption("Anti AFK Rotation Time (ms)",
-                        "How long one rotation takes. Short values are less suspicious.",
-                        def.antiAfkRotationTime, 4, 5000,
-                        () -> cfg.antiAfkRotationTime, value -> cfg.antiAfkRotationTime = value))
-                .option(boolOption("Reset Facing When Not Fishing",
-                        "Rotate back to the original facing when the rod is put away.",
-                        def.resetFacingWhenNotFishing, () -> cfg.resetFacingWhenNotFishing,
-                        value -> cfg.resetFacingWhenNotFishing = value))
-                .option(ButtonOption.createBuilder()
-                        .name(Component.literal("Anti AFK Rotation Test"))
-                        .text(Component.literal("Rotate"))
-                        .description(OptionDescription.of(Component.literal(
-                                "Runs one anti-AFK rotation so the rotation can be tuned.")))
-                        .action((screen, option) -> AutoFish.rotateTest())
-                        .build())
                 .option(LabelOption.create(Component.literal("--- HUD / Debug ---")))
                 .option(boolOption("Show Fish Timer HUD",
                         "Show the value of the SkyBlock fishing timer on screen.",
@@ -197,17 +150,6 @@ public class Fishing {
                 .description(OptionDescription.of(Component.literal(description)))
                 .binding(defaultValue, getter, setter)
                 .controller(option -> IntegerFieldControllerBuilder.create(option).range(min, max))
-                .build();
-    }
-
-    private static Option<Integer> intSliderOption(String name, String description, int defaultValue,
-                                                   int min, int max,
-                                                   Supplier<Integer> getter, Consumer<Integer> setter) {
-        return Option.<Integer>createBuilder()
-                .name(Component.literal(name))
-                .description(OptionDescription.of(Component.literal(description)))
-                .binding(defaultValue, getter, setter)
-                .controller(option -> IntegerSliderControllerBuilder.create(option).range(min, max).step(1))
                 .build();
     }
 
