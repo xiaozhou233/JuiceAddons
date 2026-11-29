@@ -13,6 +13,7 @@ import net.fabricmc.api.Environment;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
@@ -66,6 +67,7 @@ public class AutoFish extends Module {
     private ClientLevel lastLevel;
     private boolean heldRod;
     private boolean wasEnabled;
+    private boolean pausedByContainer;
     private HookWaitingState waiting;
     private ArmorStand timer;
     private FishingHook trackedHook;
@@ -149,13 +151,25 @@ public class AutoFish extends Module {
             this.throwFirstClock.update();
         }
 
-        // Never act while an inventory, chat or pause screen is open.
-        if (minecraft.gui.screen() != null) {
+        // Container screens (inventory, chest, ...) pause the state machine:
+        // using an item while a container is open can desync the menu.
+        // Other screens, such as the JuiceAddons config GUI, keep fishing.
+        AutoFishAntiAfk.tick(player);
+        if (minecraft.gui.screen() instanceof AbstractContainerScreen<?>) {
             pendingCatch = false;
+            if (!this.pausedByContainer) {
+                this.pausedByContainer = true;
+                player.sendSystemMessage(Component.literal("[AutoFish] Paused - container screen open")
+                        .withStyle(ChatFormatting.YELLOW));
+            }
             return;
         }
 
-        AutoFishAntiAfk.tick(player);
+        if (this.pausedByContainer) {
+            this.pausedByContainer = false;
+            player.sendSystemMessage(Component.literal("[AutoFish] Resumed")
+                    .withStyle(ChatFormatting.GREEN));
+        }
 
         ItemStack held = player.getMainHandItem();
         boolean holdingRod = held.getItem() instanceof FishingRodItem;
@@ -436,6 +450,7 @@ public class AutoFish extends Module {
         this.timerScanCooldown = 0;
         this.heldRod = false;
         this.trackedHook = null;
+        this.pausedByContainer = false;
         timerText = null;
         pendingCatch = false;
     }
