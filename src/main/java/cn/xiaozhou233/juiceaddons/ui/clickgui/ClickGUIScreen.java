@@ -4,7 +4,9 @@ import cn.xiaozhou233.juiceaddons.config.GuiConfig;
 import cn.xiaozhou233.juiceaddons.config.JuiceConfig;
 import cn.xiaozhou233.juiceaddons.module.Category;
 import cn.xiaozhou233.juiceaddons.module.Module;
+import cn.xiaozhou233.juiceaddons.module.setting.Setting;
 import cn.xiaozhou233.juiceaddons.render.Render2D;
+import cn.xiaozhou233.juiceaddons.ui.clickgui.widget.SettingWidget;
 import cn.xiaozhou233.juiceaddons.ui.hud.HudRender;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
@@ -186,34 +188,48 @@ public class ClickGUIScreen extends Screen {
             return;
         }
 
-        ModuleEntry hovered = null;
-        for (int index = this.panels.size() - 1; index >= 0; index--) {
+        List<Component> lines = null;
+
+        for (int index = this.panels.size() - 1; index >= 0 && lines == null; index--) {
             CategoryPanel panel = this.panels.get(index);
             if (!panel.isFiltered()) {
                 continue;
             }
 
-            hovered = panel.entryAt(mouseX, mouseY, this.height);
+            SettingWidget widget = panel.settingWidgetAt(mouseX, mouseY, this.height);
+            if (widget != null) {
+                if (widget.isEditing()) {
+                    return;
+                }
+
+                Setting<?> setting = widget.setting();
+                lines = new ArrayList<>();
+                lines.add(Component.literal(setting.getName()));
+
+                if (!setting.getDescription().isEmpty()) {
+                    lines.add(Component.literal(setting.getDescription()).withStyle(ChatFormatting.GRAY));
+                }
+                break;
+            }
+
+            ModuleEntry hovered = panel.entryAt(mouseX, mouseY, this.height);
             if (hovered != null) {
+                lines = new ArrayList<>();
+                String description = hovered.getModule().getDescription();
+                if (!description.isEmpty()) {
+                    lines.add(Component.literal(description));
+                }
+                lines.add(Component.literal("Left click: toggle").withStyle(ChatFormatting.GRAY));
+                if (hovered.hasSettings()) {
+                    lines.add(Component.literal("Right click: settings").withStyle(ChatFormatting.GRAY));
+                }
                 break;
             }
         }
 
-        if (hovered == null) {
-            return;
+        if (lines != null) {
+            graphics.setComponentTooltipForNextFrame(font, lines, mouseX, mouseY);
         }
-
-        List<Component> lines = new ArrayList<>();
-        String description = hovered.getModule().getDescription();
-        if (!description.isEmpty()) {
-            lines.add(Component.literal(description));
-        }
-        lines.add(Component.literal("Left click: toggle").withStyle(ChatFormatting.GRAY));
-        if (hovered.hasSettings()) {
-            lines.add(Component.literal("Right click: settings").withStyle(ChatFormatting.GRAY));
-        }
-
-        graphics.setComponentTooltipForNextFrame(font, lines, mouseX, mouseY);
     }
 
     private String modeButtonLabel() {

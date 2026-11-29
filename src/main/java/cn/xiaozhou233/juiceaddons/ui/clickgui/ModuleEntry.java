@@ -284,6 +284,43 @@ public final class ModuleEntry {
         }
     }
 
+    /** Setting row under the mouse; used for the full name/description tooltip. */
+    public SettingWidget settingWidgetAt(double mouseX, double mouseY, int x, int y, int width) {
+        if (!this.filtered || !this.expanded) {
+            return null;
+        }
+
+        if (!GuiText.inside(mouseX, mouseY, x, y, width, this.layoutHeight())) {
+            return null;
+        }
+
+        int cursorY = y + ClickGuiTheme.ROW_HEIGHT + 1;
+        String lastGroup = "";
+        for (SettingWidget widget : this.widgets) {
+            String group = widget.setting().getGroup();
+            if (!group.isEmpty() && !group.equals(lastGroup)) {
+                cursorY += ClickGuiTheme.GROUP_HEIGHT;
+                lastGroup = group;
+            }
+
+            if (GuiText.inside(mouseX, mouseY, x, cursorY, width, widget.height())) {
+                return widget;
+            }
+            cursorY += widget.height();
+        }
+
+        return null;
+    }
+
+    public boolean isEditing() {
+        for (SettingWidget widget : this.widgets) {
+            if (widget.isEditing()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** Routes typing to an active text field; returns false when nothing is edited. */
     public boolean keyPressed(KeyEvent event) {
         if (!this.expanded) {

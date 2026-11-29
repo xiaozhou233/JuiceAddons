@@ -6,6 +6,7 @@ import cn.xiaozhou233.juiceaddons.module.Category;
 import cn.xiaozhou233.juiceaddons.module.Module;
 import cn.xiaozhou233.juiceaddons.module.ModuleManager;
 import cn.xiaozhou233.juiceaddons.render.Render2D;
+import cn.xiaozhou233.juiceaddons.ui.clickgui.widget.SettingWidget;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.gui.Font;
@@ -332,6 +333,35 @@ public final class CategoryPanel {
         for (ModuleEntry entry : this.entries) {
             entry.commitEditors();
         }
+    }
+
+    /** Setting row under the mouse; used for the full name/description tooltip. */
+    public SettingWidget settingWidgetAt(double mouseX, double mouseY, int screenHeight) {
+        if (this.collapsed || !GuiText.inside(mouseX, mouseY, this.x, this.y,
+                ClickGuiTheme.PANEL_WIDTH, panelHeight(screenHeight))) {
+            return null;
+        }
+
+        if (mouseY < contentTop() || mouseY >= this.y + panelHeight(screenHeight) - 1) {
+            return null;
+        }
+
+        clampScroll(screenHeight);
+
+        int cursor = contentTop() - this.scroll;
+        for (ModuleEntry entry : this.entries) {
+            if (!entry.isFiltered()) {
+                continue;
+            }
+
+            SettingWidget widget = entry.settingWidgetAt(mouseX, mouseY, contentX(), cursor, contentWidth());
+            if (widget != null) {
+                return widget;
+            }
+            cursor += entry.layoutHeight();
+        }
+
+        return null;
     }
 
     /** Module row under the mouse, used for the description tooltip. */

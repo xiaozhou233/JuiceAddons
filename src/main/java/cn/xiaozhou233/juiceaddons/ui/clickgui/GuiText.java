@@ -6,7 +6,7 @@ import net.minecraft.client.gui.Font;
 
 @Environment(EnvType.CLIENT)
 public final class GuiText {
-    private static final String ELLIPSIS = "..";
+    private static final String ELLIPSIS = "...";
 
     private GuiText() {
     }
