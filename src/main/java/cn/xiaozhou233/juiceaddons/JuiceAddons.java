@@ -3,6 +3,7 @@ package cn.xiaozhou233.juiceaddons;
 import cn.xiaozhou233.juiceaddons.command.CommandManager;
 import cn.xiaozhou233.juiceaddons.config.JuiceConfig;
 import cn.xiaozhou233.juiceaddons.module.ModuleManager;
+import cn.xiaozhou233.juiceaddons.ui.hud.DynamicIsland;
 import lombok.Setter;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.api.ModInitializer;
@@ -46,6 +47,8 @@ public class JuiceAddons implements ClientModInitializer {
 		CommandManager.register();
 		// Register KeyBindings
 		KeyBindings.register();
+
+		DynamicIsland.register();
 	}
 
 	public static Identifier id(String path) {

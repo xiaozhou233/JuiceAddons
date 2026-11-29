@@ -2,6 +2,7 @@
 package cn.xiaozhou233.juiceaddons;
 
 import cn.xiaozhou233.juiceaddons.config.JuiceConfig;
+import cn.xiaozhou233.juiceaddons.ui.clickgui.ClickGUIScreen;
 import com.mojang.blaze3d.platform.InputConstants;
 import lombok.Getter;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -34,7 +35,8 @@ public final class KeyBindings {
                     continue;
                 }
 
-                JuiceAddons.setPendingScreen(JuiceConfig.createScreen(null));
+                //JuiceAddons.setPendingScreen(new ClickGUIScreen());
+                JuiceAddons.setPendingScreen(JuiceConfig.createScreen( null));
             }
         });
     }
