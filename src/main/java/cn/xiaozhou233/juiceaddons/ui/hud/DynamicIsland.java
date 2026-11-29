@@ -14,18 +14,28 @@ import net.minecraft.client.player.LocalPlayer;
 public class DynamicIsland implements HudElement {
 
     private static final Minecraft mc = Minecraft.getInstance();
+    private static boolean registered;
+    private static boolean visible = true;
 
+    /**
+     * Adds the element to the HUD list once. Fabric marks removed layers instead
+     * of deleting them and refuses duplicate ids, so "unregister" below only
+     * hides the element; it stays in the registry and can be shown again.
+     */
     public static void register() {
-        HudElementRegistry.addLast(
-                JuiceAddons.id("juiceaddons.dynamicisland"),
-                new DynamicIsland()
-        );
+        if (!registered) {
+            HudElementRegistry.addLast(
+                    JuiceAddons.id("juiceaddons.dynamicisland"),
+                    new DynamicIsland()
+            );
+            registered = true;
+        }
+
+        visible = true;
     }
 
     public static void unregister() {
-        HudElementRegistry.removeElement(
-                JuiceAddons.id("juiceaddons.dynamicisland")
-        );
+        visible = false;
     }
 
     @Override
@@ -33,7 +43,7 @@ public class DynamicIsland implements HudElement {
             GuiGraphicsExtractor graphics,
             DeltaTracker deltaTracker
     ) {
-        if (HudRender.isSuppressed()) {
+        if (HudRender.isSuppressed() || !visible) {
             return;
         }
 

@@ -21,8 +21,6 @@ public final class KeyBindings {
             );
     @Getter
     public static KeyMapping OPEN_GUI;
-    @Getter
-    public static KeyMapping TOGGLE_AUTO_FISH;
 
     public static void register() {
         OPEN_GUI = KeyMappingHelper.registerKeyMapping(
@@ -30,15 +28,6 @@ public final class KeyBindings {
                         "key.juiceaddons.open_gui",
                         InputConstants.Type.KEYSYM,
                         GLFW.GLFW_KEY_GRAVE_ACCENT,
-                        CATEGORY
-                )
-        );
-
-        TOGGLE_AUTO_FISH = KeyMappingHelper.registerKeyMapping(
-                new KeyMapping(
-                        "key.juiceaddons.toggle_auto_fish",
-                        InputConstants.Type.KEYSYM,
-                        GLFW.GLFW_KEY_UNKNOWN,
                         CATEGORY
                 )
         );
@@ -51,22 +40,6 @@ public final class KeyBindings {
 
                 // Open the mod's ClickGUI instead of a generated config screen.
                 JuiceAddons.setPendingScreen(new ClickGUIScreen());
-            }
-        });
-
-        ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            while (TOGGLE_AUTO_FISH.consumeClick()) {
-                if (client.player == null) {
-                    continue;
-                }
-
-                Module autoFish = ModuleManager.getModule(AutoFish.class);
-                if (autoFish == null) {
-                    continue;
-                }
-
-                autoFish.toggle();
-                JuiceConfig.save();
             }
         });
     }

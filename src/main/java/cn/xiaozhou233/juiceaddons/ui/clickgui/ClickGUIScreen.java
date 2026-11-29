@@ -68,23 +68,54 @@ public class ClickGUIScreen extends Screen {
     private void layoutPanels() {
         GuiConfig config = JuiceConfig.get().gui;
         int count = this.panels.size();
-        int totalWidth = count * ClickGuiTheme.PANEL_WIDTH + Math.max(0, count - 1) * ClickGuiTheme.PANEL_GAP;
+        int totalWidth = count * ClickGuiTheme.PANEL_WIDTH
+                + Math.max(0, count - 1) * ClickGuiTheme.PANEL_GAP;
         int startX = Math.max(EDGE, (this.width - totalWidth) / 2);
 
-        for (int index = 0; index < count; index++) {
-            CategoryPanel panel = this.panels.get(index);
-            GuiConfig.PanelPosition position = config.panels.get(panel.getCategory().name());
+        // Load saved positions first and remember where the saved layout ends.
+        int nextFreeY = TOP_OFFSET;
+        boolean anySaved = false;
 
+        for (CategoryPanel panel : this.panels) {
+            GuiConfig.PanelPosition position = config.panels.get(panel.getCategory().name());
             if (position == null) {
-                int x = startX + index * (ClickGuiTheme.PANEL_WIDTH + ClickGuiTheme.PANEL_GAP);
-                panel.setPosition(x, TOP_OFFSET);
-                config.panels.put(panel.getCategory().name(),
-                        new GuiConfig.PanelPosition(x, TOP_OFFSET));
-            } else {
-                panel.setPosition(position.x, position.y);
+                continue;
             }
 
+            panel.setPosition(position.x, position.y);
             panel.clamp(this.width, this.height);
+            anySaved = true;
+            nextFreeY = Math.max(nextFreeY, panel.getY() + panel.collapsedHeight());
+        }
+
+        if (anySaved) {
+            nextFreeY += ClickGuiTheme.PANEL_GAP;
+        }
+
+        // Place new panels (for example a newly added category) after the saved
+        // ones, wrapping into another row when the window is too narrow.
+        int cursorX = startX;
+        int rowY = nextFreeY;
+        int rowHeight = 0;
+
+        for (CategoryPanel panel : this.panels) {
+            String name = panel.getCategory().name();
+            if (config.panels.containsKey(name)) {
+                continue;
+            }
+
+            if (cursorX + ClickGuiTheme.PANEL_WIDTH > this.width - EDGE && cursorX > startX) {
+                cursorX = startX;
+                rowY += rowHeight + ClickGuiTheme.PANEL_GAP;
+                rowHeight = 0;
+            }
+
+            panel.setPosition(cursorX, rowY);
+            panel.clamp(this.width, this.height);
+            config.panels.put(name, new GuiConfig.PanelPosition(panel.getX(), panel.getY()));
+
+            rowHeight = Math.max(rowHeight, panel.collapsedHeight());
+            cursorX += ClickGuiTheme.PANEL_WIDTH + ClickGuiTheme.PANEL_GAP;
         }
     }
 

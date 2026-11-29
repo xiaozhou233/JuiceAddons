@@ -54,6 +54,17 @@ public final class CategoryPanel {
         return this.y;
     }
 
+    /** Height of this panel with every module row collapsed, used for default placement. */
+    public int collapsedHeight() {
+        int rows = 0;
+        for (ModuleEntry entry : this.entries) {
+            if (entry.isFiltered()) {
+                rows++;
+            }
+        }
+        return ClickGuiTheme.HEADER_HEIGHT + 2 + rows * ClickGuiTheme.ROW_HEIGHT;
+    }
+
     public void setPosition(int x, int y) {
         this.x = x;
         this.y = y;

@@ -4,6 +4,7 @@ import cn.xiaozhou233.juiceaddons.JuiceAddons;
 import cn.xiaozhou233.juiceaddons.config.GuiConfig;
 import cn.xiaozhou233.juiceaddons.config.JuiceConfig;
 import cn.xiaozhou233.juiceaddons.module.modules.AutoFish;
+import cn.xiaozhou233.juiceaddons.module.modules.DynamicIslandModule;
 import cn.xiaozhou233.juiceaddons.module.modules.EnderNodeESP;
 import cn.xiaozhou233.juiceaddons.module.modules.ShulkerESP;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -40,6 +41,7 @@ public final class ModuleManager {
 
         register(new ShulkerESP());
         register(new EnderNodeESP());
+        register(new DynamicIslandModule());
         register(new AutoFish());
     }
 

@@ -10,6 +10,7 @@ import cn.xiaozhou233.juiceaddons.module.Module;
 import cn.xiaozhou233.juiceaddons.module.setting.BooleanSetting;
 import cn.xiaozhou233.juiceaddons.module.setting.NumberSetting;
 import cn.xiaozhou233.juiceaddons.util.Clock;
+import cn.xiaozhou233.juiceaddons.ui.hud.FishTimerHud;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -84,6 +85,8 @@ public class AutoFish extends Module {
         ClientTickEvents.START_CLIENT_TICK.register(client -> manualUseThisTick = false);
 
         this.registerSettings();
+
+        FishTimerHud.sync(JuiceConfig.get().fishing.showFishTimerHud);
     }
 
     private void registerSettings() {
@@ -151,7 +154,10 @@ public class AutoFish extends Module {
                 "Show the value of the SkyBlock fishing timer on screen.",
                 "HUD / Debug", true,
                 () -> JuiceConfig.get().fishing.showFishTimerHud,
-                value -> JuiceConfig.get().fishing.showFishTimerHud = value));
+                value -> {
+                    JuiceConfig.get().fishing.showFishTimerHud = value;
+                    FishTimerHud.sync(value);
+                }));
         this.addSetting(new BooleanSetting("Verbose",
                 "Log every throw, catch and detected sound to the game log.",
                 "HUD / Debug", false,

@@ -5,7 +5,8 @@ package cn.xiaozhou233.juiceaddons.module;
  */
 public enum Category {
     HUNTING("Hunting"),
-    FISHING("Fishing");
+    FISHING("Fishing"),
+    HUD("HUD");
 
     private final String displayName;
 

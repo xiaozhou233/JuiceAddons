@@ -45,6 +45,8 @@ public final class JuiceConfig {
 
     public Fishing fishing = new Fishing();
 
+    public Hud hud = new Hud();
+
     public GuiConfig gui = new GuiConfig();
 
     public JuiceConfig() {
@@ -109,6 +111,9 @@ public final class JuiceConfig {
         }
         if (this.fishing == null) {
             this.fishing = new Fishing();
+        }
+        if (this.hud == null) {
+            this.hud = new Hud();
         }
         if (this.gui == null) {
             this.gui = new GuiConfig();

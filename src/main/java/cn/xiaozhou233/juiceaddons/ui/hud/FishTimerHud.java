@@ -14,14 +14,40 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 /**
  * Small centered pill that mirrors the SkyBlock fishing timer hologram.
  * <p>
- * It is registered once and decides every frame whether it should draw, so
- * toggling the option in the ClickGUI takes effect immediately. Its position is
- * stored in {@link GuiConfig} and can be dragged in the ClickGUI HUD editor.
+ * Registration is driven by the Auto Fish "Show Fish Timer HUD" setting, so the
+ * element is only present in the HUD list while it is actually wanted. Its
+ * position is stored in {@link GuiConfig} and can be dragged in the ClickGUI HUD
+ * editor.
  */
 public final class FishTimerHud implements HudElement {
+    private static boolean registered;
+    private static boolean visible = true;
 
+    /**
+     * Adds the element to the HUD list once. Fabric marks removed layers instead
+     * of deleting them and refuses duplicate ids, so "unregister" below only
+     * hides the element; it stays in the registry and can be shown again.
+     */
     public static void register() {
-        HudElementRegistry.addLast(JuiceAddons.id("juiceaddons.fish_timer"), new FishTimerHud());
+        if (!registered) {
+            HudElementRegistry.addLast(JuiceAddons.id("juiceaddons.fish_timer"), new FishTimerHud());
+            registered = true;
+        }
+
+        visible = true;
+    }
+
+    public static void unregister() {
+        visible = false;
+    }
+
+    /** Registers or unregisters the element to match the config option. */
+    public static void sync(boolean shouldShow) {
+        if (shouldShow) {
+            register();
+        } else {
+            unregister();
+        }
     }
 
     private FishTimerHud() {
@@ -29,7 +55,7 @@ public final class FishTimerHud implements HudElement {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
-        if (HudRender.isSuppressed()) {
+        if (HudRender.isSuppressed() || !visible) {
             return;
         }
 
