@@ -1,7 +1,9 @@
 package cn.xiaozhou233.juiceaddons.module;
 
 import cn.xiaozhou233.juiceaddons.JuiceAddons;
+import cn.xiaozhou233.juiceaddons.module.modules.GlowEnderNode;
 import cn.xiaozhou233.juiceaddons.module.modules.GlowShulker;
+import cn.xiaozhou233.juiceaddons.module.modules.LineToEnderNode;
 import cn.xiaozhou233.juiceaddons.module.modules.LineToShulker;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
@@ -30,6 +32,8 @@ public final class ModuleManager {
 
         register(new GlowShulker());
         register(new LineToShulker());
+        register(new GlowEnderNode());
+        register(new LineToEnderNode());
     }
 
     public static <T extends Module> T register(T module) {
@@ -69,5 +73,14 @@ public final class ModuleManager {
                 JuiceAddons.LOGGER.error("Module {} threw while ticking", module.getName(), exception);
             }
         }
+    }
+
+    public static Module getModule(Class<? extends Module> clazz) {
+        for (Module module : MODULES) {
+            if (module.getClass() == clazz) {
+                return module;
+            }
+        }
+        return null;
     }
 }

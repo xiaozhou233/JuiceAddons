@@ -28,7 +28,7 @@ public class LineToShulker extends Module {
     private static final float WIDTH = 3.0F;
 
     public LineToShulker() {
-        super("Line to Shulker", "从玩家到潜影贝画线", Category.HUNTING,
+        super("Line to Shulker", "Line to Shulker", Category.HUNTING,
                 () -> JuiceConfig.get().hunting.lineToShulker,
                 value -> JuiceConfig.get().hunting.lineToShulker = value);
 

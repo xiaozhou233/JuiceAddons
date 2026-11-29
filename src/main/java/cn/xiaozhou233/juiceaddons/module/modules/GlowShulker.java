@@ -24,7 +24,7 @@ public class GlowShulker extends Module {
     private boolean applied;
 
     public GlowShulker() {
-        super("Glow Shulker", "让世界里的潜影贝发光", Category.HUNTING,
+        super("Glow Shulker", "Glow Shulker", Category.HUNTING,
                 () -> JuiceConfig.get().hunting.glowShulker,
                 value -> JuiceConfig.get().hunting.glowShulker = value);
     }
