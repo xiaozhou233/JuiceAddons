@@ -12,6 +12,8 @@ import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.util.Util;
 
 import java.util.ArrayList;
@@ -279,6 +281,40 @@ public final class ModuleEntry {
     public void mouseReleased() {
         for (SettingWidget widget : this.widgets) {
             widget.mouseReleased();
+        }
+    }
+
+    /** Routes typing to an active text field; returns false when nothing is edited. */
+    public boolean keyPressed(KeyEvent event) {
+        if (!this.expanded) {
+            return false;
+        }
+
+        for (SettingWidget widget : this.widgets) {
+            if (widget.keyPressed(event)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public boolean charTyped(CharacterEvent event) {
+        if (!this.expanded) {
+            return false;
+        }
+
+        for (SettingWidget widget : this.widgets) {
+            if (widget.charTyped(event)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Applies any text field that is still being edited. */
+    public void commitEditors() {
+        for (SettingWidget widget : this.widgets) {
+            widget.commitEditing();
         }
     }
 

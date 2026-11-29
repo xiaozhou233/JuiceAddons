@@ -1,15 +1,16 @@
 
 package cn.xiaozhou233.juiceaddons;
 
-import cn.xiaozhou233.juiceaddons.config.Fishing;
 import cn.xiaozhou233.juiceaddons.config.JuiceConfig;
+import cn.xiaozhou233.juiceaddons.module.Module;
+import cn.xiaozhou233.juiceaddons.module.ModuleManager;
+import cn.xiaozhou233.juiceaddons.module.modules.AutoFish;
 import cn.xiaozhou233.juiceaddons.ui.clickgui.ClickGUIScreen;
 import com.mojang.blaze3d.platform.InputConstants;
 import lombok.Getter;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.KeyMapping;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import org.lwjgl.glfw.GLFW;
 
@@ -59,12 +60,13 @@ public final class KeyBindings {
                     continue;
                 }
 
-                Fishing cfg = JuiceConfig.get().fishing;
-                cfg.autoFish = !cfg.autoFish;
-                JuiceConfig.save();
+                Module autoFish = ModuleManager.getModule(AutoFish.class);
+                if (autoFish == null) {
+                    continue;
+                }
 
-                client.player.sendSystemMessage(Component.literal(
-                        "[AutoFish] " + (cfg.autoFish ? "Enabled" : "Disabled")));
+                autoFish.toggle();
+                JuiceConfig.save();
             }
         });
     }

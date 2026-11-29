@@ -94,6 +94,30 @@ public class ClickGUIScreen extends Screen {
         }
     }
 
+    private boolean routeEditorKey(KeyEvent event) {
+        for (CategoryPanel panel : this.panels) {
+            if (panel.keyPressed(event)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean routeEditorChar(CharacterEvent event) {
+        for (CategoryPanel panel : this.panels) {
+            if (panel.charTyped(event)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void commitEditors() {
+        for (CategoryPanel panel : this.panels) {
+            panel.commitEditors();
+        }
+    }
+
     @Override
     public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
         graphics.fill(0, 0, this.width, this.height, ClickGuiTheme.BACKDROP);
@@ -199,6 +223,8 @@ public class ClickGUIScreen extends Screen {
     }
 
     private void setHudMode(boolean value) {
+        this.commitEditors();
+
         if (!value) {
             this.hudEditor.mouseReleased();
         }
@@ -226,6 +252,7 @@ public class ClickGUIScreen extends Screen {
             return true;
         }
 
+        this.commitEditors();
         this.capturingModule = null;
 
         if (this.search.mouseClicked(mouseX, mouseY)) {
@@ -319,6 +346,10 @@ public class ClickGUIScreen extends Screen {
             return true;
         }
 
+        if (this.routeEditorKey(event)) {
+            return true;
+        }
+
         if (event.isEscape()) {
             if (this.search.isFocused()) {
                 this.search.blur();
@@ -349,11 +380,17 @@ public class ClickGUIScreen extends Screen {
 
     @Override
     public boolean charTyped(CharacterEvent event) {
-        if (!this.hudMode && this.search.isFocused()) {
-            if (this.search.charTyped(event)) {
-                this.refreshFilter();
+        if (!this.hudMode) {
+            if (this.routeEditorChar(event)) {
+                return true;
             }
-            return true;
+
+            if (this.search.isFocused()) {
+                if (this.search.charTyped(event)) {
+                    this.refreshFilter();
+                }
+                return true;
+            }
         }
         return false;
     }
@@ -363,6 +400,7 @@ public class ClickGUIScreen extends Screen {
         HudRender.setSuppressed(false);
         this.capturingModule = null;
 
+        this.commitEditors();
         for (CategoryPanel panel : this.panels) {
             panel.savePosition();
         }

@@ -52,7 +52,6 @@ public class AutoFish extends Module {
     private static final long JOIN_TIMEOUT_MS = 3000L;
     private static final long DEAD_TIMEOUT_MS = 3000L;
     private static final Pattern TIMER_PATTERN = Pattern.compile("\\d+(\\.\\d+)?s?");
-
     private static AutoFish instance;
 
     /** Set by the {@code startUseItem} mixin for both manual and simulated clicks. */
@@ -162,6 +161,18 @@ public class AutoFish extends Module {
 
     public static String getTimerText() {
         return timerText;
+    }
+
+    @Override
+    protected void onToggled(boolean enabled) {
+        LocalPlayer player = this.mc().player;
+        if (player == null) {
+            return;
+        }
+
+        player.sendSystemMessage(Component.literal(
+                        "[AutoFish] " + (enabled ? "Enabled" : "Disabled"))
+                .withStyle(enabled ? ChatFormatting.GREEN : ChatFormatting.RED));
     }
 
     /** Called by the {@code startUseItem} mixin. */

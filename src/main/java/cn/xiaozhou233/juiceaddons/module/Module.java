@@ -55,7 +55,16 @@ public abstract class Module {
 
     /** Writes the bound config field. */
     public void setEnabled(boolean enabled) {
+        boolean previous = this.isEnabled();
         this.enabledSetter.accept(enabled);
+
+        if (previous != enabled) {
+            this.onToggled(enabled);
+        }
+    }
+
+    /** Hook for feedback (chat message, sound, ...) when the module is toggled. */
+    protected void onToggled(boolean enabled) {
     }
 
     public void toggle() {

@@ -10,6 +10,8 @@ import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.KeyEvent;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -295,9 +297,34 @@ public final class CategoryPanel {
         return true;
     }
 
+    /** Routes typing to an active text field; returns false when nothing is edited. */
+    public boolean keyPressed(KeyEvent event) {
+        for (ModuleEntry entry : this.entries) {
+            if (entry.isFiltered() && entry.keyPressed(event)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public boolean charTyped(CharacterEvent event) {
+        for (ModuleEntry entry : this.entries) {
+            if (entry.isFiltered() && entry.charTyped(event)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Applies any text field that is still being edited. */
+    public void commitEditors() {
+        for (ModuleEntry entry : this.entries) {
+            entry.commitEditors();
+        }
+    }
+
     /** Module row under the mouse, used for the description tooltip. */
-    public ModuleEntry entryAt(double mouseX, double mouseY, int screenHeight) {
-        if (this.collapsed || !GuiText.inside(mouseX, mouseY, this.x, this.y,
+    public ModuleEntry entryAt(double mouseX, double mouseY, int screenHeight) {        if (this.collapsed || !GuiText.inside(mouseX, mouseY, this.x, this.y,
                 ClickGuiTheme.PANEL_WIDTH, panelHeight(screenHeight))) {
             return null;
         }

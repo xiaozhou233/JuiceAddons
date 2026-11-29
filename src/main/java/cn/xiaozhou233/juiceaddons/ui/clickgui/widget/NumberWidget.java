@@ -10,14 +10,26 @@ import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.util.Util;
+import org.lwjgl.glfw.GLFW;
 
+/**
+ * Numeric setting rendered as a text field. Click the row to start editing,
+ * Enter commits, ESC cancels. Values are clamped/snapped by {@link NumberSetting}.
+ */
 @Environment(EnvType.CLIENT)
 public final class NumberWidget implements SettingWidget {
-    private static final int HEIGHT = 24;
-    private static final int TRACK_MARGIN = 10;
+    private static final int HEIGHT = 16;
+    private static final int BOX_WIDTH = 56;
+    private static final int BOX_HEIGHT = 12;
+    private static final int BOX_MARGIN = 10;
+    private static final int MAX_INPUT = 8;
 
     private final NumberSetting setting;
-    private boolean dragging;
+    private boolean editing;
+    private String buffer = "";
 
     public NumberWidget(NumberSetting setting) {
         this.setting = setting;
@@ -34,34 +46,47 @@ public final class NumberWidget implements SettingWidget {
     }
 
     @Override
+    public boolean isEditing() {
+        return this.editing;
+    }
+
+    @Override
+    public void commitEditing() {
+        this.apply();
+    }
+
+    @Override
+    public void cancelEditing() {
+        this.stopEditing();
+    }
+
+    @Override
     public void render(GuiGraphicsExtractor graphics, Font font,
                        int x, int y, int width, int mouseX, int mouseY) {
-        if (this.dragging || GuiText.inside(mouseX, mouseY, x, y, width, HEIGHT)) {
+        if (this.editing || GuiText.inside(mouseX, mouseY, x, y, width, HEIGHT)) {
             Render2D.fillRect(graphics, x, y, width, HEIGHT, ClickGuiTheme.ROW_HOVER);
         }
 
         Render2D.text(graphics, font,
-                GuiText.trim(font, this.setting.getName(), width - 60),
-                x + TRACK_MARGIN, y + 3, ClickGuiTheme.TEXT_DIM, false);
-        Render2D.textRight(graphics, font,
-                this.setting.format(), x + width - TRACK_MARGIN, y + 3,
-                ClickGuiTheme.ACCENT, false);
+                GuiText.trim(font, this.setting.getName(), width - BOX_WIDTH - BOX_MARGIN * 2 - 8),
+                x + BOX_MARGIN, y + 4, ClickGuiTheme.TEXT_DIM, false);
 
-        int left = x + TRACK_MARGIN;
-        int right = x + width - TRACK_MARGIN;
-        int trackWidth = Math.max(1, right - left);
-        int trackY = y + 16;
+        int boxX = x + width - BOX_MARGIN - BOX_WIDTH;
+        int boxY = y + 2;
 
-        Render2D.fillRect(graphics, left, trackY, trackWidth, 2, ClickGuiTheme.TRACK);
+        Render2D.fillRect(graphics, boxX, boxY, BOX_WIDTH, BOX_HEIGHT,
+                this.editing ? ClickGuiTheme.SEARCH_BG : ClickGuiTheme.SUBTLE);
+        Render2D.outlineRect(graphics, boxX, boxY, BOX_WIDTH, BOX_HEIGHT, 1,
+                this.editing ? ClickGuiTheme.ACCENT : ClickGuiTheme.BORDER_LIGHT);
 
-        double fraction = Math.max(0.0D, Math.min(1.0D, this.setting.fraction()));
-        int filled = (int) Math.round(trackWidth * fraction);
-        if (filled > 0) {
-            Render2D.fillRect(graphics, left, trackY, filled, 2, ClickGuiTheme.ACCENT);
+        String text = this.editing ? this.buffer : this.setting.format();
+        Render2D.text(graphics, font, text, boxX + 4, y + 4,
+                this.editing ? ClickGuiTheme.TEXT : ClickGuiTheme.ACCENT, false);
+
+        if (this.editing && (Util.getMillis() / 500L) % 2L == 0L) {
+            Render2D.fillRect(graphics, boxX + 5 + font.width(text), y + 4, 1, 9,
+                    ClickGuiTheme.ACCENT);
         }
-
-        int knobX = left + filled;
-        Render2D.fillRect(graphics, knobX - 1, trackY - 3, 3, 8, ClickGuiTheme.ACCENT);
     }
 
     @Override
@@ -71,33 +96,81 @@ public final class NumberWidget implements SettingWidget {
             return false;
         }
 
-        this.dragging = true;
-        this.apply(mouseX, x, width);
+        this.editing = true;
+        this.buffer = this.setting.format();
         return true;
     }
 
     @Override
-    public void mouseDragged(double mouseX, double mouseY, int x, int y, int width) {
-        if (this.dragging) {
-            this.apply(mouseX, x, width);
+    public boolean keyPressed(KeyEvent event) {
+        if (!this.editing) {
+            return false;
+        }
+
+        switch (event.key()) {
+            case GLFW.GLFW_KEY_ESCAPE -> {
+                this.cancelEditing();
+                return true;
+            }
+            case GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER, GLFW.GLFW_KEY_TAB -> {
+                this.apply();
+                return true;
+            }
+            case GLFW.GLFW_KEY_BACKSPACE -> {
+                if (!this.buffer.isEmpty()) {
+                    this.buffer = this.buffer.substring(0, this.buffer.length() - 1);
+                }
+                return true;
+            }
+            case GLFW.GLFW_KEY_DELETE -> {
+                this.buffer = "";
+                return true;
+            }
+            default -> {
+                // Swallow every other key while editing so shortcuts cannot fire.
+                return true;
+            }
         }
     }
 
     @Override
-    public void mouseReleased() {
-        if (this.dragging) {
-            this.dragging = false;
-            JuiceConfig.save();
+    public boolean charTyped(CharacterEvent event) {
+        if (!this.editing) {
+            return false;
         }
+
+        String typed = event.codepointAsString();
+        if (typed.length() != 1) {
+            return true;
+        }
+
+        char character = typed.charAt(0);
+        boolean digit = character >= '0' && character <= '9';
+        boolean dot = character == '.' && !this.setting.isInteger() && !this.buffer.contains(".");
+        boolean minus = character == '-' && this.buffer.isEmpty();
+
+        if ((digit || dot || minus) && this.buffer.length() < MAX_INPUT) {
+            this.buffer += character;
+        }
+        return true;
     }
 
-    private void apply(double mouseX, int x, int width) {
-        int left = x + TRACK_MARGIN;
-        int right = x + width - TRACK_MARGIN;
-        int trackWidth = Math.max(1, right - left);
+    private void apply() {
+        String input = this.buffer.trim();
+        if (!input.isEmpty()) {
+            try {
+                this.setting.set(Double.parseDouble(input));
+                JuiceConfig.save();
+            } catch (NumberFormatException ignored) {
+                // Keep the previous value when the text is not a number.
+            }
+        }
 
-        double fraction = (mouseX - left) / trackWidth;
-        fraction = Math.max(0.0D, Math.min(1.0D, fraction));
-        this.setting.set(this.setting.getMin() + fraction * (this.setting.getMax() - this.setting.getMin()));
+        this.stopEditing();
+    }
+
+    private void stopEditing() {
+        this.editing = false;
+        this.buffer = "";
     }
 }
