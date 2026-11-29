@@ -57,6 +57,23 @@ public final class GuiConfig {
         return count > 1;
     }
 
+    /** Moves the first bound key from the old module names to the merged module. */
+    public void mergeKeybind(String target, String... sourceNames) {
+        if (!this.keybinds.containsKey(target)) {
+            for (String source : sourceNames) {
+                Integer key = this.keybinds.get(source);
+                if (key != null) {
+                    this.keybinds.put(target, key);
+                    break;
+                }
+            }
+        }
+
+        for (String source : sourceNames) {
+            this.keybinds.remove(source);
+        }
+    }
+
     void normalize() {
         if (this.panels == null) {
             this.panels = new LinkedHashMap<>();

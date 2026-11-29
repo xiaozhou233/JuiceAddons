@@ -32,8 +32,12 @@ public final class JuiceConfig {
     private static final Path FILE = FabricLoader.getInstance()
             .getConfigDir()
             .resolve("juiceaddons.json");
+    /** Bumped when the saved layout needs a one-time migration. */
+    private static final int CONFIG_VERSION = 1;
 
     private static JuiceConfig instance;
+
+    public int version = 0;
 
     public Hunting hunting = new Hunting();
 
@@ -67,7 +71,9 @@ public final class JuiceConfig {
         }
 
         instance = loaded == null ? new JuiceConfig() : loaded;
-        instance.normalize();
+        if (instance.normalize()) {
+            save();
+        }
     }
 
     /** Writes the config atomically (temp file + move) so a crash cannot truncate it. */
@@ -94,7 +100,7 @@ public final class JuiceConfig {
     }
 
     /** Fills in everything Gson may have left null (hand edited or old files). */
-    private void normalize() {
+    private boolean normalize() {
         if (this.hunting == null) {
             this.hunting = new Hunting();
         }
@@ -108,5 +114,29 @@ public final class JuiceConfig {
             this.gui = new GuiConfig();
         }
         this.gui.normalize();
+
+        if (this.version < CONFIG_VERSION) {
+            this.migrate();
+            this.version = CONFIG_VERSION;
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * One-time migration from the separate Glow/Line modules to the merged
+     * ESP modules. Sub-feature flags keep their old field names, so only the
+     * master switches and the old module keybinds need moving.
+     */
+    private void migrate() {
+        if (!this.hunting.shulkerEsp) {
+            this.hunting.shulkerEsp = this.hunting.glowShulker || this.hunting.lineToShulker;
+        }
+        if (!this.ender.enderNodeEsp) {
+            this.ender.enderNodeEsp = this.ender.glowEnderNode || this.ender.lineToEnderNode;
+        }
+
+        this.gui.mergeKeybind("ShulkerESP", "Glow Shulker", "Line to Shulker");
+        this.gui.mergeKeybind("EnderNodeESP", "Glow EnderNode", "Line to EnderNode");
     }
 }

@@ -4,10 +4,8 @@ import cn.xiaozhou233.juiceaddons.JuiceAddons;
 import cn.xiaozhou233.juiceaddons.config.GuiConfig;
 import cn.xiaozhou233.juiceaddons.config.JuiceConfig;
 import cn.xiaozhou233.juiceaddons.module.modules.AutoFish;
-import cn.xiaozhou233.juiceaddons.module.modules.GlowEnderNode;
-import cn.xiaozhou233.juiceaddons.module.modules.GlowShulker;
-import cn.xiaozhou233.juiceaddons.module.modules.LineToEnderNode;
-import cn.xiaozhou233.juiceaddons.module.modules.LineToShulker;
+import cn.xiaozhou233.juiceaddons.module.modules.EnderNodeESP;
+import cn.xiaozhou233.juiceaddons.module.modules.ShulkerESP;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
@@ -40,10 +38,8 @@ public final class ModuleManager {
         }
         initialized = true;
 
-        register(new GlowShulker());
-        register(new LineToShulker());
-        register(new GlowEnderNode());
-        register(new LineToEnderNode());
+        register(new ShulkerESP());
+        register(new EnderNodeESP());
         register(new AutoFish());
     }
 
