@@ -1,3 +1,4 @@
+
 package cn.xiaozhou233.juiceaddons.ui.hud;
 
 import cn.xiaozhou233.juiceaddons.JuiceAddons;
@@ -16,12 +17,6 @@ public class DynamicIsland implements HudElement {
     private static final Minecraft mc = Minecraft.getInstance();
     private static boolean registered;
     private static boolean visible = true;
-
-    /**
-     * Adds the element to the HUD list once. Fabric marks removed layers instead
-     * of deleting them and refuses duplicate ids, so "unregister" below only
-     * hides the element; it stays in the registry and can be shown again.
-     */
     public static void register() {
         if (!registered) {
             HudElementRegistry.addLast(
@@ -38,6 +33,38 @@ public class DynamicIsland implements HudElement {
         visible = false;
     }
 
+    /**
+     * Gets the current server ping.
+     *
+     * @return ping in milliseconds, or -1 if unavailable
+     */
+    private static int getPing() {
+        LocalPlayer player = mc.player;
+
+        if (player == null) {
+            return -1;
+        }
+
+        if (mc.getConnection() == null) {
+            return -1;
+        }
+
+        if (!mc.getConnection().getConnection().isConnected()) {
+            return -1;
+        }
+
+        PlayerInfo info = mc.getConnection()
+                .getPlayerInfo(player.getUUID());
+
+        if (info == null) {
+            return -1;
+        }
+
+        int latency = info.getLatency();
+
+        return latency >= 0 ? latency : -1;
+    }
+
     @Override
     public void extractRenderState(
             GuiGraphicsExtractor graphics,
@@ -49,26 +76,27 @@ public class DynamicIsland implements HudElement {
 
         int width = mc.getWindow().getGuiScaledWidth();
 
-        int ping = -1;
-        LocalPlayer player = mc.player;
-        if (player != null && mc.getConnection() != null) {
-            PlayerInfo info = mc.getConnection()
-                    .getPlayerInfo(player.getUUID());
+        int ping = getPing();
 
-            if (info != null) {
-                ping = info.getLatency();
-            }
-        }
+        String pingText = ping < 0
+                ? "Ping --"
+                : "Ping " + ping;
 
-        GuiConfig.HudPosition position = JuiceConfig.get().gui.dynamicIsland;
-        int x = HudRender.resolveX(position.x, HudRender.ISLAND_WIDTH, width);
+        GuiConfig.HudPosition position =
+                JuiceConfig.get().gui.dynamicIsland;
+
+        int x = HudRender.resolveX(
+                position.x,
+                HudRender.ISLAND_WIDTH,
+                width
+        );
 
         HudRender.island(
                 graphics,
                 mc.font,
                 x,
                 position.y,
-                "JuiceAddons | Ping " + ping
+                "JuiceAddons | " + pingText
         );
     }
 }

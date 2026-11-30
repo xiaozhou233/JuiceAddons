@@ -9,6 +9,7 @@ import cn.xiaozhou233.juiceaddons.module.setting.BooleanSetting;
 import cn.xiaozhou233.juiceaddons.module.setting.NumberSetting;
 import cn.xiaozhou233.juiceaddons.util.Clock;
 import cn.xiaozhou233.juiceaddons.ui.hud.FishTimerHud;
+import cn.xiaozhou233.juiceaddons.util.Prefix;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -135,7 +136,7 @@ public class AutoFish extends Module {
         }
 
         player.sendSystemMessage(Component.literal(
-                        "[AutoFish] " + (enabled ? "Enabled" : "Disabled"))
+                        Prefix.PREFIX + "[AutoFish] " + (enabled ? "Enabled" : "Disabled"))
                 .withStyle(enabled ? ChatFormatting.GREEN : ChatFormatting.RED));
     }
 
@@ -200,7 +201,7 @@ public class AutoFish extends Module {
             pendingCatch = false;
             if (!this.pausedByContainer) {
                 this.pausedByContainer = true;
-                player.sendSystemMessage(Component.literal("[AutoFish] Paused - container screen open")
+                player.sendSystemMessage(Component.literal(Prefix.PREFIX + "[AutoFish] Paused - container screen open")
                         .withStyle(ChatFormatting.YELLOW));
             }
             return;
@@ -208,7 +209,7 @@ public class AutoFish extends Module {
 
         if (this.pausedByContainer) {
             this.pausedByContainer = false;
-            player.sendSystemMessage(Component.literal("[AutoFish] Resumed")
+            player.sendSystemMessage(Component.literal(Prefix.PREFIX + "[AutoFish] Resumed")
                     .withStyle(ChatFormatting.GREEN));
         }
 
