@@ -1,9 +1,9 @@
 package cn.xiaozhou233.juiceaddons.module;
 
 public enum ModuleCategory {
-    HUNTING("Hunting"),
-    FISHING("Fishing"),
-    HUD("HUD");
+    RENDER("Render"),
+    MISC("Misc"),
+    DEBUG("Debug");
 
     private final String displayName;
 

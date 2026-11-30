@@ -105,7 +105,7 @@ public class AutoFish extends Module {
             "Verbose", "Log every throw, catch and detected sound to the game log.", "HUD / Debug", false));
 
     public AutoFish() {
-        super("Auto Fish", "Automatically throws and retrieves the fishing rod.", ModuleCategory.FISHING, false);
+        super("Auto Fish", "Automatically throws and retrieves the fishing rod.", ModuleCategory.MISC, false);
         instance = this;
 
         ClientTickEvents.START_CLIENT_TICK.register(client -> manualUseThisTick = false);

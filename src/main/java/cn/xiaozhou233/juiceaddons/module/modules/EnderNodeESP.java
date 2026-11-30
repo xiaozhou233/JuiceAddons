@@ -57,7 +57,7 @@ public class EnderNodeESP extends Module {
             "Line", "Draw a line from the player to every detected ender node.", "", false));
 
     public EnderNodeESP() {
-        super("EnderNodeESP", "Ender node glow and line ESP.", ModuleCategory.HUNTING, false);
+        super("EnderNodeESP", "Ender node glow and line ESP.", ModuleCategory.RENDER, false);
 
         // Rendered while the gizmo collector is still open so the boxes/lines can be
         // drawn always-on-top (visible through walls).

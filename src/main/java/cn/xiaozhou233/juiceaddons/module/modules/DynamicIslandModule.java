@@ -10,7 +10,7 @@ import net.fabricmc.api.Environment;
 public class DynamicIslandModule extends Module {
 
     public DynamicIslandModule() {
-        super("DynamicIsland", "Ping pill at the top of the screen.", ModuleCategory.HUD, true);
+        super("DynamicIsland", "Ping pill at the top of the screen.", ModuleCategory.RENDER, true);
 
         if (this.isEnabled()) {
             DynamicIsland.register();

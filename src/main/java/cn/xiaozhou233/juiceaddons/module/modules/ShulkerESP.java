@@ -35,7 +35,7 @@ public class ShulkerESP extends Module {
             "Line", "Draw a line from the player to every shulker.", "", false));
 
     public ShulkerESP() {
-        super("ShulkerESP", "Shulker glow and line ESP.", ModuleCategory.HUNTING, false);
+        super("ShulkerESP", "Shulker glow and line ESP.", ModuleCategory.RENDER, false);
 
         LevelRenderEvents.BEFORE_GIZMOS.register(context -> this.renderLines());
     }
