@@ -3,16 +3,15 @@
 	"id": "juiceaddons",
 	"version": "${version}",
 	"name": "JuiceAddons",
-	"description": "This is an example description! Tell everyone what your mod is about!",
+	"description": "Hypixel Skyblock QoL mod",
 	"authors": [
-		"Me!"
+		"xiaozhou233"
 	],
 	"contact": {
-		"homepage": "https://fabricmc.net/",
-		"sources": "https://github.com/FabricMC/fabric-example-mod"
+		"homepage": "https://www.xiaozhou233.cn",
+		"sources": "https://github.com/xiaozhou233/JuiceAddons"
 	},
 	"license": "MIT",
-	"icon": "assets/juiceaddons/icon.png",
 	"environment": "*",
 	"entrypoints": {
 		"client": [
