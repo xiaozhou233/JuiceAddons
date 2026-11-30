@@ -32,6 +32,7 @@ dependencies {
 	annotationProcessor("org.projectlombok:lombok:1.18.48")
 
 	implementation "com.terraformersmc:modmenu:${project.modmenu_version}"
+	implementation files("libraries/baritone-api-fabric-1.19.0.jar")
 }
 
 processResources {

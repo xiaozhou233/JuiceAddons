@@ -3,10 +3,7 @@ package cn.xiaozhou233.juiceaddons.module;
 import cn.xiaozhou233.juiceaddons.JuiceAddons;
 import cn.xiaozhou233.juiceaddons.config.GuiConfig;
 import cn.xiaozhou233.juiceaddons.config.JuiceConfig;
-import cn.xiaozhou233.juiceaddons.module.modules.AutoFish;
-import cn.xiaozhou233.juiceaddons.module.modules.DynamicIslandModule;
-import cn.xiaozhou233.juiceaddons.module.modules.EnderNodeESP;
-import cn.xiaozhou233.juiceaddons.module.modules.ShulkerESP;
+import cn.xiaozhou233.juiceaddons.module.modules.*;
 import cn.xiaozhou233.juiceaddons.module.setting.Setting;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.EnvType;
@@ -39,6 +36,7 @@ public final class ModuleManager {
         register(new EnderNodeESP());
         register(new DynamicIslandModule());
         register(new AutoFish());
+        register(new Test());
 
         for (Module module : MODULES) {
             module.loadSettings(JuiceConfig.get().modules.settingsFor(module.getName()));
