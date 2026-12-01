@@ -208,6 +208,7 @@ public class ClickGUIScreen extends Screen {
                 Setting<?> setting = widget.setting();
                 lines = new ArrayList<>();
                 lines.add(Component.literal(setting.getName()));
+                lines.add(Component.literal("Value: " + setting.displayValue()).withStyle(ChatFormatting.GRAY));
 
                 if (!setting.getDescription().isEmpty()) {
                     lines.add(Component.literal(setting.getDescription()).withStyle(ChatFormatting.GRAY));

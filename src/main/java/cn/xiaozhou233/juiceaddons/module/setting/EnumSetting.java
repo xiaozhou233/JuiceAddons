@@ -21,9 +21,17 @@ public final class EnumSetting<E extends Enum<E>> extends Setting<E> {
         return this.get();
     }
 
+    @Override
+    public String displayValue() {
+        return this.display();
+    }
+
     public String display() {
         E current = this.get();
-        return current == null ? "?" : current.name();
+        if (current == null) {
+            return "?";
+        }
+        return current instanceof EnumDisplayName named ? named.displayName() : current.name();
     }
 
     @Override

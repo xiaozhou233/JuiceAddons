@@ -11,6 +11,11 @@ public final class BooleanSetting extends Setting<Boolean> {
     }
 
     @Override
+    public String displayValue() {
+        return Boolean.TRUE.equals(this.get()) ? "On" : "Off";
+    }
+
+    @Override
     protected Boolean parse(Object raw) {
         return raw instanceof Boolean value ? value : null;
     }

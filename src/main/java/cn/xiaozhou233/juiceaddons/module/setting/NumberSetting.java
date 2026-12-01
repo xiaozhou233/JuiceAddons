@@ -49,6 +49,11 @@ public final class NumberSetting extends Setting<Double> {
         return (this.get() - this.min) / (this.max - this.min);
     }
 
+    @Override
+    public String displayValue() {
+        return this.format();
+    }
+
     public String format() {
         double value = this.get();
         if (this.integer) {

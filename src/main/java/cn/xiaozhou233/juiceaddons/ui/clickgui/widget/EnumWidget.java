@@ -14,6 +14,10 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 @Environment(EnvType.CLIENT)
 public final class EnumWidget implements SettingWidget {
     private static final int HEIGHT = 16;
+    /** Gap between the setting name and its current value. */
+    private static final int VALUE_GAP = 6;
+    /** Keep at least this much room for the setting name, so the value never covers it. */
+    private static final int MIN_NAME_WIDTH = 48;
 
     private final EnumSetting<?> setting;
 
@@ -38,11 +42,16 @@ public final class EnumWidget implements SettingWidget {
             Render2D.fillRect(graphics, x, y, width, HEIGHT, ClickGuiTheme.ROW_HOVER);
         }
 
-        String value = this.setting.display() + " >";
+        int usable = width - ClickGuiTheme.SETTING_INDENT * 2;
+        int arrowWidth = font.width(" >");
+        int maxValueWidth = Math.max(0, usable - MIN_NAME_WIDTH - VALUE_GAP - arrowWidth);
+        // Trim only the value so the ">" affordance always stays visible.
+        String value = GuiText.trim(font, this.setting.display(), maxValueWidth) + " >";
         int valueWidth = font.width(value);
+        int nameWidth = Math.max(0, usable - valueWidth - VALUE_GAP);
 
         Render2D.text(graphics, font,
-                GuiText.trim(font, this.setting.getName(), width - valueWidth - 24),
+                GuiText.trim(font, this.setting.getName(), nameWidth),
                 x + ClickGuiTheme.SETTING_INDENT, y + 4, ClickGuiTheme.TEXT_DIM, false);
         Render2D.textRight(graphics, font, value, x + width - ClickGuiTheme.SETTING_INDENT, y + 4,
                 ClickGuiTheme.TEXT, false);

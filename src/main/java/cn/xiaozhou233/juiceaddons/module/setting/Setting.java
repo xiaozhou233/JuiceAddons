@@ -51,6 +51,12 @@ public abstract class Setting<T> {
         return this.value;
     }
 
+    /** Short human-readable current value, shown in the ClickGUI tooltip. */
+    public String displayValue() {
+        T current = this.get();
+        return current == null ? "?" : String.valueOf(current);
+    }
+
     public void set(T value) {
         if (value == null) {
             return;
