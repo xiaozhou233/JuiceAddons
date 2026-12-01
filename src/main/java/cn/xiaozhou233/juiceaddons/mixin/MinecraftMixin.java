@@ -1,5 +1,6 @@
 package cn.xiaozhou233.juiceaddons.mixin;
 
+import cn.xiaozhou233.juiceaddons.JuiceAddons;
 import cn.xiaozhou233.juiceaddons.module.modules.AutoFish;
 import net.minecraft.client.Minecraft;
 import org.spongepowered.asm.mixin.Mixin;
@@ -16,6 +17,15 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(Minecraft.class)
 public class MinecraftMixin {
+    /**
+     * Rotation is applied once per frame, not once per tick, so that the view
+     * moves as smoothly as real mouse input does.
+     */
+    @Inject(method = "runTick", at = @At("HEAD"))
+    private void juiceaddons$updateRotation(boolean advanceGameTime, CallbackInfo ci) {
+        JuiceAddons.getRotationManager().frame();
+    }
+
     @Inject(method = "startUseItem", at = @At("HEAD"))
     private void juiceaddons$onStartUseItem(CallbackInfo ci) {
         AutoFish.onManualUse();
