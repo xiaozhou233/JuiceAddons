@@ -27,6 +27,21 @@ public interface MinecraftAccessor {
     @Invoker("startUseItem")
     void juiceaddons$startUseItem();
 
+    /**
+     * Runs vanilla's held-left-click logic, including the block breaking
+     * packets. Used by Nuker so auto mining stays on the vanilla path.
+     */
+    @Invoker("continueAttack")
+    void juiceaddons$continueAttack(boolean leftClick);
+
+    /**
+     * Vanilla sets this to 10000 while any screen is open, which would block
+     * {@link #juiceaddons$continueAttack(boolean)}. Nuker clears it right before
+     * mining with a non-chest GUI open.
+     */
+    @Accessor("missTime")
+    void juiceaddons$setMissTime(int missTime);
+
     @Mutable
     @Accessor("user")
     void juiceaddons$setUser(User user);

@@ -36,6 +36,7 @@ public final class ModuleManager {
         register(new EnderNodeESP());
         register(new DynamicIslandModule());
         register(new AutoFish());
+        register(new Nuker());
         register(new Test());
 
         for (Module module : MODULES) {
