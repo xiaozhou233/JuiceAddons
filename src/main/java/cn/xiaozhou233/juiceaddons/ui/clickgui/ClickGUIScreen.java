@@ -6,6 +6,7 @@ import cn.xiaozhou233.juiceaddons.module.ModuleCategory;
 import cn.xiaozhou233.juiceaddons.module.Module;
 import cn.xiaozhou233.juiceaddons.module.setting.Setting;
 import cn.xiaozhou233.juiceaddons.render.Render2D;
+import cn.xiaozhou233.juiceaddons.ui.accountswitcher.AccountSwitcherScreen;
 import cn.xiaozhou233.juiceaddons.ui.clickgui.widget.SettingWidget;
 import cn.xiaozhou233.juiceaddons.ui.hud.HudRender;
 import net.fabricmc.api.EnvType;
@@ -35,6 +36,7 @@ public class ClickGUIScreen extends Screen {
     private static final int TOP_OFFSET = 34;
     private static final int MODE_BUTTON_HEIGHT = 18;
     private static final int EDGE = 8;
+    private static final String ACCOUNTS_LABEL = "Accounts";
 
     private final Screen parent;
     private final List<CategoryPanel> panels = new ArrayList<>();
@@ -179,6 +181,7 @@ public class ClickGUIScreen extends Screen {
             }
         }
 
+        this.drawAccountsButton(graphics, font, mouseX, mouseY);
         this.drawModeButton(graphics, font, mouseX, mouseY);
         this.drawTooltip(graphics, font, mouseX, mouseY);
     }
@@ -246,6 +249,30 @@ public class ClickGUIScreen extends Screen {
                 this.font.width(this.modeButtonLabel()) + 12, MODE_BUTTON_HEIGHT);
     }
 
+    private int accountsButtonX(Font font) {
+        return this.modeButtonX(font) - 8 - font.width(ACCOUNTS_LABEL) - 12;
+    }
+
+    private boolean accountsButtonContains(double mouseX, double mouseY) {
+        int x = this.accountsButtonX(this.font);
+        return GuiText.inside(mouseX, mouseY, x, EDGE,
+                this.font.width(ACCOUNTS_LABEL) + 12, MODE_BUTTON_HEIGHT);
+    }
+
+    private void drawAccountsButton(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY) {
+        int x = this.accountsButtonX(font);
+        int width = font.width(ACCOUNTS_LABEL) + 12;
+        boolean hovered = this.accountsButtonContains(mouseX, mouseY);
+
+        Render2D.fillRect(graphics, x, EDGE, width, MODE_BUTTON_HEIGHT,
+                hovered ? ClickGuiTheme.HEADER_HOVER : ClickGuiTheme.SUBTLE);
+        Render2D.outlineRect(graphics, x, EDGE, width, MODE_BUTTON_HEIGHT, 1,
+                hovered ? ClickGuiTheme.BORDER_LIGHT : ClickGuiTheme.PANEL_BORDER);
+        Render2D.text(graphics, font, ACCOUNTS_LABEL,
+                x + (width - font.width(ACCOUNTS_LABEL)) / 2, EDGE + 5,
+                ClickGuiTheme.TEXT, false);
+    }
+
     private void drawModeButton(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY) {
         int x = this.modeButtonX(font);
         int width = font.width(this.modeButtonLabel()) + 12;
@@ -288,6 +315,11 @@ public class ClickGUIScreen extends Screen {
         double mouseX = event.x();
         double mouseY = event.y();
         int button = event.button();
+
+        if (!this.hudMode && this.accountsButtonContains(mouseX, mouseY)) {
+            this.minecraft.gui.setScreen(new AccountSwitcherScreen(this));
+            return true;
+        }
 
         if (this.modeButtonContains(mouseX, mouseY)) {
             this.setHudMode(!this.hudMode);
