@@ -66,6 +66,11 @@ public class RotationManager {
     private long maxDuration = 1200;
     private float durationFactor = 12.0f;
 
+    /** Shorter timing used by {@link #rotateToUrgent} for fast corrections. */
+    private static final float URGENT_DURATION_FACTOR = 5.0f;
+    private static final float MIN_URGENT_DURATION = 60.0f;
+    private static final float MAX_URGENT_DURATION = 320.0f;
+
     /** 0 = plain tween, 1 = full reaction delay / overshoot / tremor. */
     private float humanization = 1.0f;
 
@@ -103,6 +108,21 @@ public class RotationManager {
      * @param pitch absolute pitch in degrees, clamped to the vanilla range
      */
     public void rotateTo(float yaw, float pitch) {
+        this.rotateTo(yaw, pitch, false);
+    }
+
+    /**
+     * Like {@link #rotateTo(float, float)}, but starts moving immediately and
+     * finishes sooner. Used for short "get off this block" corrections, where
+     * waiting for the humanized reaction delay would leave the held attack on a
+     * block that can no longer be mined (bedrock replacing a mined block, for
+     * example).
+     */
+    public void rotateToUrgent(float yaw, float pitch) {
+        this.rotateTo(yaw, pitch, true);
+    }
+
+    private void rotateTo(float yaw, float pitch, boolean urgent) {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer player = mc.player;
 
@@ -126,6 +146,35 @@ public class RotationManager {
         }
 
         ThreadLocalRandom random = ThreadLocalRandom.current();
+
+        if (urgent) {
+            // No reaction delay, overshoot or tremor: go straight there, and
+            // much faster than a normal aim.
+            reactionFraction = 0.0f;
+            primaryFraction = 0.9f;
+            easePower = 2.0f;
+            easeBlend = 1.0f;
+            overshoot = 1.0f;
+            settleAmplitude = 0.0f;
+            settleCycles = 1.0f;
+            wobbleAmplitude = 0.0f;
+            wobbleFreqYaw = 1.0f;
+            wobbleFreqPitch = 1.0f;
+            wobblePhaseYaw = 0.0f;
+            wobblePhasePitch = 0.0f;
+
+            duration = (long) Math.clamp(
+                    distance * URGENT_DURATION_FACTOR,
+                    MIN_URGENT_DURATION,
+                    MAX_URGENT_DURATION
+            );
+
+            startNanos = System.nanoTime();
+            lastFrameNanos = startNanos;
+            state = RotationState.ROTATING;
+            return;
+        }
+
         float human = Mth.clamp(humanization, 0.0f, 1.0f);
 
         // Same distance should not always take exactly the same time.

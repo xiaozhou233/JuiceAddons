@@ -4,6 +4,7 @@ import cn.xiaozhou233.juiceaddons.JuiceAddons;
 import cn.xiaozhou233.juiceaddons.mixin.MinecraftAccessor;
 import cn.xiaozhou233.juiceaddons.module.Module;
 import cn.xiaozhou233.juiceaddons.module.ModuleCategory;
+import cn.xiaozhou233.juiceaddons.module.setting.BooleanSetting;
 import cn.xiaozhou233.juiceaddons.module.setting.EnumDisplayName;
 import cn.xiaozhou233.juiceaddons.module.setting.EnumSetting;
 import cn.xiaozhou233.juiceaddons.util.Prefix;
@@ -12,6 +13,7 @@ import cn.xiaozhou233.juiceaddons.util.RotationUtils;
 import lombok.Getter;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLevelEvents;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
@@ -54,7 +56,13 @@ public class Nuker extends Module {
     /** Maximum eye-to-block distance, in blocks. */
     private static final double RANGE = 4D;
     /** How many of the best-scored candidates are tested for visibility each tick. */
-    private static final int MAX_CANDIDATES_PER_TICK = 16;
+    private static final int MAX_CANDIDATES_PER_TICK = 32;
+    /** Yaw offsets, in degrees, tried when looking for a direction off a bad block. */
+    private static final int[] ESCAPE_YAW_STEPS = {0, 15, -15, 30, -30, 45, -45, 60, -60};
+    /** Ray length used to decide whether a direction is empty at the crosshair. */
+    private static final double ESCAPE_CLEAR_DISTANCE = 5.0D;
+    /** Minimum delay between two escape attempts, so we do not thrash. */
+    private static final long ESCAPE_COOLDOWN_MS = 150L;
     /** Minimum delay before re-aiming at a target that is still valid. */
     private static final long REAIM_COOLDOWN_MS = 200L;
     /** Keep random face samples away from edges, so diagonal-only blocks stay hidden. */
@@ -93,6 +101,8 @@ public class Nuker extends Module {
         }
     }
 
+    private final BooleanSetting autoDisabled = addSetting(new BooleanSetting("autoDisabled",
+            "Auto Disabled", "Disable the module when world change.", "Settings", true));
     private final EnumSetting<BlockType> blockType = addSetting(new EnumSetting<>("BlockType",
             "Block Type", "Mined block", "Settings", BlockType.STONE, BlockType.class));
 
@@ -109,6 +119,12 @@ public class Nuker extends Module {
 
     private boolean drivingMining;
 
+    /** Set when the next aim is an escape and should not wait for humanization. */
+    private boolean urgentReaim;
+
+    /** Last time the crosshair was pushed off an unmineable block. */
+    private long lastEscapeAtMs;
+
     /**
      * True while Nuker owns an active destroy. Vanilla calls
      * {@code continueAttack(false)} every tick when the attack key is not held;
@@ -121,6 +137,17 @@ public class Nuker extends Module {
     public Nuker() {
         super("Nuker", "Automatically mines nearby matching blocks.", ModuleCategory.MISC, false);
         instance = this;
+
+        ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register(((client, level) -> {
+            if(isEnabled() && autoDisabled.get()) {
+                if (client.player != null) {
+                    client.player.sendSystemMessage(Component.literal(
+                                    Prefix.PREFIX + "[Nuker] World Change! Disabled Nuker.")
+                            .withStyle(ChatFormatting.RED));
+                }
+                setEnabled(false);
+            }
+        }));
     }
 
     @Override
@@ -192,6 +219,10 @@ public class Nuker extends Module {
                 this.target = null;
                 this.aimPoint = null;
                 this.targetState = null;
+                // Leave for the next block right away instead of waiting for a
+                // humanized reaction delay, while the held attack sits on the
+                // block that was just replaced.
+                this.urgentReaim = true;
             }
         }
 
@@ -208,6 +239,22 @@ public class Nuker extends Module {
             return;
         }
 
+        // The aim can settle on a block that cannot be mined, most commonly the
+        // bedrock a mined stone was just replaced with. If we stayed on the old
+        // target we would keep re-aiming at a point whose line of sight is now
+        // blocked, while the held attack keeps hitting that block. Give up on
+        // the target so the crosshair is free to move on.
+        if (this.target != null && crosshairPos != null && !crosshairPos.equals(this.target)) {
+            BlockState crosshairState = level.getBlockState(crosshairPos);
+            if (!crosshairState.isAir() && !this.matches(crosshairState)) {
+                this.rememberTarget(this.target);
+                this.urgentReaim = true;
+                this.target = null;
+                this.aimPoint = null;
+                this.targetState = null;
+            }
+        }
+
         if (crosshairValid) {
             if (this.target == null || !this.target.equals(crosshairPos)) {
                 if (this.target != null) {
@@ -220,6 +267,7 @@ public class Nuker extends Module {
             }
 
             this.aimPoint = crosshair.getLocation();
+            this.urgentReaim = false;
             return;
         }
 
@@ -239,6 +287,10 @@ public class Nuker extends Module {
 
         AimTarget next = this.findTarget(level, player);
         if (next == null) {
+            // Nothing to mine. If the crosshair is resting on a block we cannot
+            // mine the held attack would keep hitting it, so push the view to
+            // the nearest empty direction.
+            this.escapeUnmineableCrosshair(rotation, level, player, crosshairPos, now);
             return;
         }
 
@@ -279,7 +331,12 @@ public class Nuker extends Module {
 
     private void aimAt(RotationManager rotation, LocalPlayer player, Vec3 point) {
         float[] angles = RotationUtils.getRotation(player.getEyePosition(), point);
-        rotation.rotateTo(angles[0], angles[1]);
+        if (this.urgentReaim) {
+            this.urgentReaim = false;
+            rotation.rotateToUrgent(angles[0], angles[1]);
+        } else {
+            rotation.rotateTo(angles[0], angles[1]);
+        }
         this.lastAimAtMs = Util.getMillis();
     }
 
@@ -291,6 +348,76 @@ public class Nuker extends Module {
         this.target = null;
         this.aimPoint = null;
         this.targetState = null;
+        this.urgentReaim = false;
+    }
+
+    /**
+     * Pushes the crosshair off a block that cannot be mined.
+     * <p>
+     * When no target is available the attack input is still held, so vanilla
+     * keeps sending destroy packets at whatever the crosshair points at. After
+     * a mined block turns into bedrock that would keep hitting the bedrock until
+     * something else comes into view. This flicks the view to the closest
+     * direction that ends in empty space instead.
+     */
+    private void escapeUnmineableCrosshair(RotationManager rotation, ClientLevel level,
+                                           LocalPlayer player, BlockPos crosshairPos, long now) {
+        if (crosshairPos == null) {
+            return;
+        }
+
+        BlockState state = level.getBlockState(crosshairPos);
+        if (state.isAir() || this.matches(state)) {
+            return;
+        }
+
+        if (now - this.lastEscapeAtMs < ESCAPE_COOLDOWN_MS) {
+            return;
+        }
+
+        Vec3 eye = player.getEyePosition();
+        float baseYaw = player.getYRot();
+        float basePitch = player.getXRot();
+
+        float bestYaw = baseYaw;
+        float bestPitch = -89.0f;
+        double bestAngle = Double.MAX_VALUE;
+        boolean found = false;
+
+        // Sweep up first, then a little to the sides. Keep whichever direction
+        // changes the view the least.
+        for (int pitchUp = 0; pitchUp <= 90; pitchUp += 15) {
+            float pitch = Mth.clamp(basePitch - pitchUp, -90.0f, 90.0f);
+            for (int yawStep : ESCAPE_YAW_STEPS) {
+                float yaw = baseYaw + yawStep;
+                Vec3 direction = Vec3.directionFromRotation(pitch, yaw);
+                Vec3 end = eye.add(direction.scale(ESCAPE_CLEAR_DISTANCE));
+                if (this.clip(level, player, eye, end).getType() == HitResult.Type.BLOCK) {
+                    continue;
+                }
+
+                double delta = Math.abs(Mth.wrapDegrees(yaw - baseYaw))
+                        + Math.abs(pitch - basePitch);
+                if (delta < bestAngle) {
+                    bestAngle = delta;
+                    bestYaw = yaw;
+                    bestPitch = pitch;
+                    found = true;
+                }
+            }
+        }
+
+        if (!found) {
+            // Boxed in on every side. Look straight up so the crosshair at least
+            // leaves the block we can no longer mine.
+            bestYaw = baseYaw;
+            bestPitch = -89.0f;
+        }
+
+        this.lastEscapeAtMs = now;
+        this.urgentReaim = false;
+        JuiceAddons.LOGGER.debug("[Nuker] Escaping unmineable block at {}", crosshairPos);
+        rotation.rotateToUrgent(bestYaw, bestPitch);
     }
 
     private boolean isSelectable(ClientLevel level, LocalPlayer player, BlockPos pos) {

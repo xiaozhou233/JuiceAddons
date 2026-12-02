@@ -12,6 +12,7 @@ import cn.xiaozhou233.juiceaddons.ui.hud.FishTimerHud;
 import cn.xiaozhou233.juiceaddons.util.Prefix;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLevelEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -75,6 +76,8 @@ public class AutoFish extends Module {
     private int timerScanCooldown;
     private int scanTicker;
 
+    private final BooleanSetting autoDisabled = addSetting(new BooleanSetting("autoDisabled",
+            "Auto Disabled", "Disable the module when world change.", "Settings", true));
     private final BooleanSetting autoThrow = addSetting(new BooleanSetting("autoThrow",
             "Auto Throw", "Throw the rod again after a catch (or when no hook is out).", "Throw", true));
     private final NumberSetting autoThrowDelay = addSetting(NumberSetting.integer("autoThrowDelay",
@@ -110,6 +113,16 @@ public class AutoFish extends Module {
         instance = this;
 
         ClientTickEvents.START_CLIENT_TICK.register(client -> manualUseThisTick = false);
+        ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register(((client, level) -> {
+            if(isEnabled() && autoDisabled.get()) {
+                if (client.player != null) {
+                    client.player.sendSystemMessage(Component.literal(
+                                    Prefix.PREFIX + "[AutoFish] World Change! Disabled AutoFish.")
+                            .withStyle(ChatFormatting.RED));
+                }
+                setEnabled(false);
+            }
+        }));
 
         this.showFishTimerHud.onChange(value -> FishTimerHud.sync(value));
         FishTimerHud.sync(this.showFishTimerHud.get());
