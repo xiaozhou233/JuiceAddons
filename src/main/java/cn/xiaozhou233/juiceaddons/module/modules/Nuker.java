@@ -81,6 +81,8 @@ public class Nuker extends Module {
     private static final int MAX_RECENT_TARGETS = 64;
     /** Briefly ignore the crosshair block after it changed or was mined. */
     private static final long CROSSHAIR_IGNORE_MS = 500L;
+    /** Fixed rotation speed, as a fraction of {@link RotationManager}'s normal pace. */
+    private static final float AIM_SPEED = 0.40f;
 
     enum BlockType implements EnumDisplayName {
         STONE("Stone"),
@@ -333,9 +335,9 @@ public class Nuker extends Module {
         float[] angles = RotationUtils.getRotation(player.getEyePosition(), point);
         if (this.urgentReaim) {
             this.urgentReaim = false;
-            rotation.rotateToUrgent(angles[0], angles[1]);
+            rotation.rotateToUrgent(angles[0], angles[1], AIM_SPEED);
         } else {
-            rotation.rotateTo(angles[0], angles[1]);
+            rotation.rotateTo(angles[0], angles[1], AIM_SPEED);
         }
         this.lastAimAtMs = Util.getMillis();
     }
@@ -417,7 +419,7 @@ public class Nuker extends Module {
         this.lastEscapeAtMs = now;
         this.urgentReaim = false;
         JuiceAddons.LOGGER.debug("[Nuker] Escaping unmineable block at {}", crosshairPos);
-        rotation.rotateToUrgent(bestYaw, bestPitch);
+        rotation.rotateToUrgent(bestYaw, bestPitch, AIM_SPEED);
     }
 
     private boolean isSelectable(ClientLevel level, LocalPlayer player, BlockPos pos) {

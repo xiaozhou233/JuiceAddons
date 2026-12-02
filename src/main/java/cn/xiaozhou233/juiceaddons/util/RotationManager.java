@@ -108,7 +108,18 @@ public class RotationManager {
      * @param pitch absolute pitch in degrees, clamped to the vanilla range
      */
     public void rotateTo(float yaw, float pitch) {
-        this.rotateTo(yaw, pitch, false);
+        this.rotateTo(yaw, pitch, false, 1.0f);
+    }
+
+    /**
+     * Like {@link #rotateTo(float, float)}, but speeds the whole movement up or
+     * down.
+     *
+     * @param speedScale 1.0 is the normal pace, 0.5 takes twice as long, 2.0
+     *                   takes half as long
+     */
+    public void rotateTo(float yaw, float pitch, float speedScale) {
+        this.rotateTo(yaw, pitch, false, speedScale);
     }
 
     /**
@@ -119,10 +130,15 @@ public class RotationManager {
      * example).
      */
     public void rotateToUrgent(float yaw, float pitch) {
-        this.rotateTo(yaw, pitch, true);
+        this.rotateTo(yaw, pitch, true, 1.0f);
     }
 
-    private void rotateTo(float yaw, float pitch, boolean urgent) {
+    /** Like {@link #rotateToUrgent(float, float)}, scaled by {@code speedScale}. */
+    public void rotateToUrgent(float yaw, float pitch, float speedScale) {
+        this.rotateTo(yaw, pitch, true, speedScale);
+    }
+
+    private void rotateTo(float yaw, float pitch, boolean urgent, float speedScale) {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer player = mc.player;
 
@@ -147,6 +163,10 @@ public class RotationManager {
 
         ThreadLocalRandom random = ThreadLocalRandom.current();
 
+        // Lower speed means a longer duration. Keep the factor bounded so a
+        // bad setting cannot make a single aim take forever or turn instantly.
+        float speed = Mth.clamp(speedScale, 0.05f, 10.0f);
+
         if (urgent) {
             // No reaction delay, overshoot or tremor: go straight there, and
             // much faster than a normal aim.
@@ -164,9 +184,9 @@ public class RotationManager {
             wobblePhasePitch = 0.0f;
 
             duration = (long) Math.clamp(
-                    distance * URGENT_DURATION_FACTOR,
-                    MIN_URGENT_DURATION,
-                    MAX_URGENT_DURATION
+                    distance * URGENT_DURATION_FACTOR / speed,
+                    MIN_URGENT_DURATION / speed,
+                    MAX_URGENT_DURATION / speed
             );
 
             startNanos = System.nanoTime();
@@ -181,9 +201,9 @@ public class RotationManager {
         float jitter = 1.0f + (random.nextFloat() - 0.5f) * 0.34f * human;
 
         duration = (long) Math.clamp(
-                distance * durationFactor * jitter,
-                (float) minDuration,
-                (float) maxDuration
+                distance * durationFactor * jitter / speed,
+                (float) minDuration / speed,
+                (float) maxDuration / speed
         );
 
         reactionFraction = (0.02f + random.nextFloat() * 0.14f) * human;
