@@ -18,12 +18,19 @@ public final class NumberSetting extends Setting<Double> {
         this.min = min;
         this.max = max;
         this.step = step;
-        this.integer = integer;
+        // A fractional step can never be an integer setting. Treat contradictory
+        // declarations as decimal so the ClickGUI still accepts a decimal point.
+        this.integer = integer && step >= 1.0D;
     }
 
     public static NumberSetting integer(String id, String name, String description, String group,
                                         int defaultValue, int min, int max) {
         return new NumberSetting(id, name, description, group, defaultValue, min, max, 1.0D, true);
+    }
+
+    public static NumberSetting decimal(String id, String name, String description, String group,
+                                        double defaultValue, double min, double max, double step) {
+        return new NumberSetting(id, name, description, group, defaultValue, min, max, step, false);
     }
 
     public double getMin() {
@@ -59,10 +66,21 @@ public final class NumberSetting extends Setting<Double> {
         if (this.integer) {
             return Integer.toString((int) Math.round(value));
         }
-        if (this.step >= 0.1D) {
-            return String.format(Locale.ROOT, "%.1f", value);
+        return String.format(Locale.ROOT, "%." + decimals(this.step) + "f", value);
+    }
+
+    private static int decimals(double step) {
+        if (!(step > 0.0D) || step >= 1.0D) {
+            return 0;
         }
-        return String.format(Locale.ROOT, "%.2f", value);
+
+        int decimals = 0;
+        double scaled = step;
+        while (decimals < 4 && Math.abs(scaled - Math.rint(scaled)) > 1.0E-9D) {
+            scaled *= 10.0D;
+            decimals++;
+        }
+        return Math.max(1, decimals);
     }
 
     @Override

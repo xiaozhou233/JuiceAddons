@@ -18,6 +18,10 @@ import org.lwjgl.glfw.GLFW;
 /**
  * Numeric setting rendered as a text field. Click the row to start editing,
  * Enter commits, ESC cancels. Values are clamped/snapped by {@link NumberSetting}.
+ * <p>
+ * Starting an edit selects the whole current value, so typing a new number
+ * (including one that starts with a decimal point) replaces it instead of being
+ * rejected because the old text already contained a dot.
  */
 @Environment(EnvType.CLIENT)
 public final class NumberWidget implements SettingWidget {
@@ -26,10 +30,13 @@ public final class NumberWidget implements SettingWidget {
     private static final int BOX_HEIGHT = 12;
     private static final int BOX_MARGIN = 10;
     private static final int MAX_INPUT = 8;
+    private static final int SELECTION_COLOR = 0x55FFFFFF;
 
     private final NumberSetting setting;
     private boolean editing;
     private String buffer = "";
+    private int cursor;
+    private boolean selectAll;
 
     public NumberWidget(NumberSetting setting) {
         this.setting = setting;
@@ -52,7 +59,9 @@ public final class NumberWidget implements SettingWidget {
 
     @Override
     public void commitEditing() {
-        this.apply();
+        if (this.editing) {
+            this.apply();
+        }
     }
 
     @Override
@@ -80,12 +89,20 @@ public final class NumberWidget implements SettingWidget {
                 this.editing ? ClickGuiTheme.ACCENT : ClickGuiTheme.BORDER_LIGHT);
 
         String text = this.editing ? this.buffer : this.setting.format();
-        Render2D.text(graphics, font, text, boxX + 4, y + 4,
+        int textX = boxX + 4;
+        int textY = y + 4;
+
+        if (this.editing && this.selectAll && !this.buffer.isEmpty()) {
+            int selectionWidth = Math.min(font.width(this.buffer), BOX_WIDTH - 8);
+            Render2D.fillRect(graphics, textX, textY - 1, selectionWidth, 10, SELECTION_COLOR);
+        }
+
+        Render2D.text(graphics, font, text, textX, textY,
                 this.editing ? ClickGuiTheme.TEXT : ClickGuiTheme.ACCENT, false);
 
         if (this.editing && (Util.getMillis() / 500L) % 2L == 0L) {
-            Render2D.fillRect(graphics, boxX + 5 + font.width(text), y + 4, 1, 9,
-                    ClickGuiTheme.ACCENT);
+            int caretX = textX + font.width(this.buffer.substring(0, Math.min(this.cursor, this.buffer.length())));
+            Render2D.fillRect(graphics, caretX, textY, 1, 9, ClickGuiTheme.ACCENT);
         }
     }
 
@@ -98,6 +115,8 @@ public final class NumberWidget implements SettingWidget {
 
         this.editing = true;
         this.buffer = this.setting.format();
+        this.cursor = this.buffer.length();
+        this.selectAll = true;
         return true;
     }
 
@@ -105,6 +124,12 @@ public final class NumberWidget implements SettingWidget {
     public boolean keyPressed(KeyEvent event) {
         if (!this.editing) {
             return false;
+        }
+
+        if (event.isSelectAll()) {
+            this.selectAll = !this.buffer.isEmpty();
+            this.cursor = this.buffer.length();
+            return true;
         }
 
         switch (event.key()) {
@@ -117,13 +142,54 @@ public final class NumberWidget implements SettingWidget {
                 return true;
             }
             case GLFW.GLFW_KEY_BACKSPACE -> {
-                if (!this.buffer.isEmpty()) {
-                    this.buffer = this.buffer.substring(0, this.buffer.length() - 1);
+                if (this.selectAll) {
+                    this.buffer = "";
+                    this.cursor = 0;
+                    this.selectAll = false;
+                } else if (this.cursor > 0) {
+                    this.buffer = this.buffer.substring(0, this.cursor - 1)
+                            + this.buffer.substring(this.cursor);
+                    this.cursor--;
                 }
                 return true;
             }
             case GLFW.GLFW_KEY_DELETE -> {
-                this.buffer = "";
+                if (this.selectAll) {
+                    this.buffer = "";
+                    this.cursor = 0;
+                    this.selectAll = false;
+                } else if (this.cursor < this.buffer.length()) {
+                    this.buffer = this.buffer.substring(0, this.cursor)
+                            + this.buffer.substring(this.cursor + 1);
+                }
+                return true;
+            }
+            case GLFW.GLFW_KEY_LEFT -> {
+                if (this.selectAll) {
+                    this.cursor = 0;
+                    this.selectAll = false;
+                } else if (this.cursor > 0) {
+                    this.cursor--;
+                }
+                return true;
+            }
+            case GLFW.GLFW_KEY_RIGHT -> {
+                if (this.selectAll) {
+                    this.cursor = this.buffer.length();
+                    this.selectAll = false;
+                } else if (this.cursor < this.buffer.length()) {
+                    this.cursor++;
+                }
+                return true;
+            }
+            case GLFW.GLFW_KEY_HOME -> {
+                this.cursor = 0;
+                this.selectAll = false;
+                return true;
+            }
+            case GLFW.GLFW_KEY_END -> {
+                this.cursor = this.buffer.length();
+                this.selectAll = false;
                 return true;
             }
             default -> {
@@ -145,12 +211,25 @@ public final class NumberWidget implements SettingWidget {
         }
 
         char character = typed.charAt(0);
-        boolean digit = character >= '0' && character <= '9';
-        boolean dot = character == '.' && !this.setting.isInteger() && !this.buffer.contains(".");
-        boolean minus = character == '-' && this.buffer.isEmpty();
+        if (character == ',') {
+            character = '.';
+        }
 
-        if ((digit || dot || minus) && this.buffer.length() < MAX_INPUT) {
-            this.buffer += character;
+        // Typing over a selection starts a fresh value, which also makes a
+        // leading decimal point (".5") possible.
+        String candidate = this.selectAll ? "" : this.buffer;
+        int candidateCursor = this.selectAll ? 0 : this.cursor;
+
+        boolean digit = character >= '0' && character <= '9';
+        boolean dot = character == '.' && !this.setting.isInteger() && !candidate.contains(".");
+        boolean minus = character == '-' && candidateCursor == 0 && !candidate.contains("-");
+
+        if ((digit || dot || minus) && candidate.length() < MAX_INPUT) {
+            this.buffer = candidate.substring(0, candidateCursor)
+                    + character
+                    + candidate.substring(candidateCursor);
+            this.cursor = candidateCursor + 1;
+            this.selectAll = false;
         }
         return true;
     }
@@ -172,5 +251,7 @@ public final class NumberWidget implements SettingWidget {
     private void stopEditing() {
         this.editing = false;
         this.buffer = "";
+        this.cursor = 0;
+        this.selectAll = false;
     }
 }

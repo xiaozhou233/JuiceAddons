@@ -1,6 +1,8 @@
 package cn.xiaozhou233.juiceaddons.module;
 
 public enum ModuleCategory {
+    SKYBLOCK("SkyBlock"),
+    MACRO("Macro"),
     RENDER("Render"),
     MISC("Misc"),
     DEBUG("Debug");

@@ -37,6 +37,7 @@ public final class ModuleManager {
         register(new DynamicIslandModule());
         register(new AutoFish());
         register(new Nuker());
+        register(new HideonleafCatch());
         register(new Test());
 
         for (Module module : MODULES) {
