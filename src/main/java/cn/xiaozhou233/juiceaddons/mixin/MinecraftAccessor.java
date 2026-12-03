@@ -10,6 +10,7 @@ import org.spongepowered.asm.mixin.Mutable;
 import org.spongepowered.asm.mixin.gen.Accessor;
 import org.spongepowered.asm.mixin.gen.Invoker;
 
+import java.net.Proxy;
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -62,4 +63,7 @@ public interface MinecraftAccessor {
     @Mutable
     @Accessor("profileKeyPairManager")
     void juiceaddons$setProfileKeyPairManager(ProfileKeyPairManager manager);
+
+    @Accessor("proxy")
+    Proxy juiceaddons$getProxy();
 }

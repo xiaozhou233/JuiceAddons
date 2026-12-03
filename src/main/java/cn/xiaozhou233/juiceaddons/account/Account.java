@@ -1,5 +1,6 @@
 package cn.xiaozhou233.juiceaddons.account;
 
+import com.google.gson.JsonObject;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.User;
@@ -12,7 +13,7 @@ import java.util.UUID;
  * One stored account. The type decides which fields are meaningful:
  * <ul>
  *     <li>{@link Type#OFFLINE}: only the name, UUID is derived from it.</li>
- *     <li>{@link Type#ONLINE}: reserved for the future Microsoft login flow.</li>
+ *     <li>{@link Type#ONLINE}: Microsoft login, backed by the serialized {@link #authData}.</li>
  *     <li>{@link Type#MANUAL_ONLINE}: name + UUID + access token entered by hand.</li>
  * </ul>
  */
@@ -20,7 +21,7 @@ import java.util.UUID;
 public final class Account {
     public enum Type {
         OFFLINE("离线"),
-        ONLINE("在线"),
+        ONLINE("微软登录"),
         MANUAL_ONLINE("手动在线");
 
         private final String displayName;
@@ -40,6 +41,8 @@ public final class Account {
     public String accessToken = "";
     public String clientId = "";
     public String xuid = "";
+    /** Serialized {@code JavaAuthManager}; only meaningful for {@link Type#ONLINE}. */
+    public JsonObject authData;
 
     public Account() {
     }
@@ -53,11 +56,19 @@ public final class Account {
 
     /** True when this account has enough data to be applied to the session. */
     public boolean isUsable() {
-        return this.type == Type.OFFLINE || hasText(this.accessToken);
+        return switch (this.type) {
+            case OFFLINE -> true;
+            case ONLINE -> this.hasOnlineAuth();
+            case MANUAL_ONLINE -> hasText(this.accessToken);
+        };
     }
 
     public boolean hasToken() {
         return hasText(this.accessToken);
+    }
+
+    public boolean hasOnlineAuth() {
+        return this.authData != null && !this.authData.isEmpty();
     }
 
     public UUID profileId() {
@@ -70,8 +81,8 @@ public final class Account {
                 this.name,
                 this.profileId(),
                 this.accessToken == null ? "" : this.accessToken.trim(),
-                optional(this.clientId),
-                optional(this.xuid)
+                optional(this.xuid),
+                optional(this.clientId)
         );
     }
 
@@ -105,6 +116,9 @@ public final class Account {
         }
         if (this.xuid == null) {
             this.xuid = "";
+        }
+        if (this.authData != null && this.authData.isEmpty()) {
+            this.authData = null;
         }
     }
 

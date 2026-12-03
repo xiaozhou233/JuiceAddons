@@ -2,6 +2,7 @@ package cn.xiaozhou233.juiceaddons.ui.accountswitcher;
 
 import cn.xiaozhou233.juiceaddons.account.Account;
 import cn.xiaozhou233.juiceaddons.account.AccountManager;
+import cn.xiaozhou233.juiceaddons.account.MicrosoftAuthService;
 import cn.xiaozhou233.juiceaddons.ui.clickgui.GuiText;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
@@ -41,12 +42,15 @@ public class AccountSwitcherScreen extends Screen {
 
     private AccountList list;
     private Button addButton;
+    private Button loginButton;
     private Button editButton;
     private Button deleteButton;
     private Button useButton;
     private Button doneButton;
 
     private Account pendingSelection;
+    private String status = "";
+    private boolean busy;
 
     public AccountSwitcherScreen() {
         this(null);
@@ -65,6 +69,11 @@ public class AccountSwitcherScreen extends Screen {
         this.addButton = this.addRenderableWidget(Button.builder(
                 Component.literal("添加"),
                 button -> this.openEditor(null)
+        ).bounds(0, 0, 80, BUTTON_HEIGHT).build());
+
+        this.loginButton = this.addRenderableWidget(Button.builder(
+                Component.literal("微软登录"),
+                button -> this.openMicrosoftLogin()
         ).bounds(0, 0, 80, BUTTON_HEIGHT).build());
 
         this.editButton = this.addRenderableWidget(Button.builder(
@@ -115,14 +124,14 @@ public class AccountSwitcherScreen extends Screen {
             return;
         }
 
-        int buttonWidth = Math.max(56, Math.min(120,
-                (this.width - 40 - BUTTON_GAP * 4) / 5));
-        int totalWidth = buttonWidth * 5 + BUTTON_GAP * 4;
+        int buttonWidth = Math.max(52, Math.min(110,
+                (this.width - 40 - BUTTON_GAP * 5) / 6));
+        int totalWidth = buttonWidth * 6 + BUTTON_GAP * 5;
         int startX = (this.width - totalWidth) / 2;
         int y = this.height - 30;
 
         Button[] buttons = {
-                this.addButton, this.editButton, this.deleteButton,
+                this.addButton, this.loginButton, this.editButton, this.deleteButton,
                 this.useButton, this.doneButton
         };
 
@@ -185,15 +194,33 @@ public class AccountSwitcherScreen extends Screen {
         AccountList.Entry selected = this.list == null ? null : this.list.getSelected();
         boolean hasSelection = selected != null;
 
+        if (this.addButton != null) {
+            this.addButton.active = !this.busy;
+        }
+        if (this.loginButton != null) {
+            this.loginButton.active = !this.busy;
+        }
         if (this.editButton != null) {
-            this.editButton.active = hasSelection;
+            this.editButton.active = hasSelection && !this.busy;
         }
         if (this.deleteButton != null) {
-            this.deleteButton.active = hasSelection;
+            this.deleteButton.active = hasSelection && !this.busy;
         }
         if (this.useButton != null) {
-            this.useButton.active = hasSelection && selected.account.isUsable();
+            this.useButton.active = hasSelection && selected.account.isUsable() && !this.busy;
         }
+        if (this.doneButton != null) {
+            this.doneButton.active = !this.busy;
+        }
+    }
+
+    private void openMicrosoftLogin() {
+        this.minecraft.gui.setScreen(new MicrosoftLoginScreen(this));
+    }
+
+    void handleLoginSuccess(Account account) {
+        this.pendingSelection = account;
+        this.status = "已保存微软账号：" + account.name;
     }
 
     private void openEditor(Account account) {
@@ -235,32 +262,65 @@ public class AccountSwitcherScreen extends Screen {
     }
 
     private void useAccount(Account account) {
-        if (account == null) {
+        if (account == null || this.busy) {
             return;
         }
 
         if (!account.isUsable()) {
-            AccountManager.notify("无法使用该账号", "手动在线账号需要填写 Access Token");
+            AccountManager.notify("无法使用该账号",
+                    account.type == Account.Type.ONLINE
+                            ? "微软登录数据不完整，请重新登录"
+                            : "手动在线账号需要填写 Access Token");
             return;
         }
 
-        if (AccountManager.use(account)) {
-            this.updateButtons();
-        }
+        this.busy = true;
+        this.status = account.type == Account.Type.ONLINE
+                ? "正在验证微软账号…"
+                : "正在切换账号…";
+        this.updateButtons();
+
+        AccountManager.useAsync(account).whenComplete((success, throwable) -> {
+            Minecraft minecraft = Minecraft.getInstance();
+            if (minecraft == null) {
+                return;
+            }
+
+            minecraft.execute(() -> {
+                this.busy = false;
+                if (throwable != null) {
+                    this.status = "切换失败：" + MicrosoftAuthService.describe(throwable);
+                } else if (Boolean.TRUE.equals(success)) {
+                    this.pendingSelection = account;
+                    this.status = "已切换账号，重新进入服务器后生效";
+                    this.reloadList();
+                } else {
+                    this.status = "无法使用该账号";
+                }
+                this.updateButtons();
+            });
+        });
     }
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
         graphics.centeredText(this.font, this.title, this.width / 2, 12, 0xFFFFFFFF);
-        graphics.centeredText(this.font, Component.literal("单击选择 · 双击使用"),
-                this.width / 2, 23, 0xFFA0A0A0);
+        String hint = this.status.isEmpty() ? "单击选择 · 双击使用" : this.status;
+        int hintColor = this.busy || this.status.startsWith("切换失败") || this.status.startsWith("无法")
+                ? 0xFFFFAA00
+                : 0xFFA0A0A0;
+        graphics.centeredText(this.font,
+                Component.literal(GuiText.trim(this.font, hint, Math.max(80, this.width - 40))),
+                this.width / 2, 23, hintColor);
 
         super.extractRenderState(graphics, mouseX, mouseY, a);
 
         if (this.accounts.isEmpty()) {
             graphics.centeredText(this.font, Component.literal("还没有账号"),
                     this.width / 2, this.height / 2 - 10, 0xFFAAAAAA);
-            graphics.centeredText(this.font, Component.literal("点击下方「添加」创建账号"),
+            graphics.centeredText(this.font, Component.literal(GuiText.trim(this.font,
+                            "点击「添加」创建离线/手动账号，或点击「微软登录」使用正版账号",
+                            Math.max(80, this.width - 40))),
                     this.width / 2, this.height / 2 + 4, 0xFF888888);
         }
     }
@@ -333,10 +393,14 @@ public class AccountSwitcherScreen extends Screen {
                     graphics.text(font, type, typeX, y + 4, 0xFFAAAAAA, false);
                 }
 
-                String detail = this.account.type == Account.Type.OFFLINE
-                        ? "离线账号 · " + this.account.shortUuid()
-                        : this.account.shortUuid()
-                        + (this.account.hasToken() ? " · Token 已填写" : " · 缺少 Token");
+                String detail = switch (this.account.type) {
+                    case OFFLINE -> "离线账号 · " + this.account.shortUuid();
+                    case ONLINE -> this.account.hasOnlineAuth()
+                            ? "微软正版账号 · " + this.account.shortUuid()
+                            : "登录数据缺失，请重新登录";
+                    case MANUAL_ONLINE -> this.account.shortUuid()
+                            + (this.account.hasToken() ? " · Token 已填写" : " · 缺少 Token");
+                };
                 graphics.text(font, GuiText.trim(font, detail, Math.max(20, width - 20)),
                         x + 4, y + 16,
                         this.account.isUsable() ? 0xFF9A9A9A : 0xFFE06A6A, false);
@@ -378,6 +442,7 @@ public class AccountSwitcherScreen extends Screen {
         private EditBox uuidField;
         private EditBox tokenField;
         private CycleButton<Account.Type> typeButton;
+        private Button onlineLoginButton;
         private Button saveButton;
         private Button cancelButton;
         private Component error = Component.empty();
@@ -425,6 +490,11 @@ public class AccountSwitcherScreen extends Screen {
             this.tokenField.setMaxLength(4096);
             this.tokenField.setHint(Component.literal("粘贴 Access Token"));
             this.addRenderableWidget(this.tokenField);
+
+            this.onlineLoginButton = this.addRenderableWidget(Button.builder(
+                    Component.literal("登录 Microsoft 账号"),
+                    button -> this.openMicrosoftLogin()
+            ).bounds(0, 0, columnWidth, BUTTON_HEIGHT).build());
 
             this.saveButton = this.addRenderableWidget(Button.builder(
                     Component.literal("保存"),
@@ -479,6 +549,11 @@ public class AccountSwitcherScreen extends Screen {
             this.tokenField.setWidth(columnWidth);
             this.tokenField.setHeight(BUTTON_HEIGHT);
 
+            this.onlineLoginButton.setX(x);
+            this.onlineLoginButton.setY(74);
+            this.onlineLoginButton.setWidth(columnWidth);
+            this.onlineLoginButton.setHeight(BUTTON_HEIGHT);
+
             int buttonWidth = Math.min(100, (columnWidth - BUTTON_GAP) / 2);
             int buttonsY = this.height - 32;
             this.saveButton.setX(x);
@@ -503,21 +578,31 @@ public class AccountSwitcherScreen extends Screen {
 
         private void updateFields() {
             boolean offline = this.type == Account.Type.OFFLINE;
+            boolean online = this.type == Account.Type.ONLINE;
             boolean manual = this.type == Account.Type.MANUAL_ONLINE;
 
             this.nameField.setVisible(offline || manual);
             this.uuidField.setVisible(manual);
             this.tokenField.setVisible(manual);
-
-            if (this.saveButton != null) {
-                this.saveButton.active = this.type != Account.Type.ONLINE;
+            if (this.onlineLoginButton != null) {
+                this.onlineLoginButton.visible = online;
             }
 
-            if (manual || offline) {
+            if (this.saveButton != null) {
+                this.saveButton.active = !online;
+            }
+
+            if (online && this.onlineLoginButton != null) {
+                this.setFocused(this.onlineLoginButton);
+            } else if (manual || offline) {
                 this.setFocused(this.nameField);
             } else {
                 this.setFocused(this.typeButton);
             }
+        }
+
+        private void openMicrosoftLogin() {
+            this.minecraft.gui.setScreen(new MicrosoftLoginScreen(this.parent));
         }
 
         private void save() {
@@ -551,7 +636,7 @@ public class AccountSwitcherScreen extends Screen {
                     uuid = Account.offlineUuidString(name);
                 }
             } else {
-                this.error = Component.literal("微软登录功能尚未实现");
+                this.error = Component.literal("请先点击「登录 Microsoft 账号」");
                 return;
             }
 
@@ -580,7 +665,10 @@ public class AccountSwitcherScreen extends Screen {
 
             graphics.centeredText(this.font, this.title, this.width / 2, 20, 0xFFFFFFFF);
 
-            graphics.text(this.font, Component.literal("名称"), x, 62, 0xFFAAAAAA, false);
+            if (this.type != Account.Type.ONLINE) {
+                graphics.text(this.font, Component.literal("名称"), x, 62, 0xFFAAAAAA, false);
+            }
+
             if (this.type == Account.Type.MANUAL_ONLINE) {
                 graphics.text(this.font, Component.literal("UUID"), x, 100, 0xFFAAAAAA, false);
                 graphics.text(this.font, Component.literal("Access Token"), x, 138, 0xFFAAAAAA, false);
@@ -588,10 +676,12 @@ public class AccountSwitcherScreen extends Screen {
                 graphics.text(this.font, Component.literal("UUID 会根据名称自动生成离线 UUID"),
                         x, 100, 0xFF888888, false);
             } else {
-                graphics.centeredText(this.font, Component.literal("微软登录功能将在后续版本实现"),
-                        this.width / 2, 86, 0xFFFFAA00);
-                graphics.centeredText(this.font, Component.literal("现在可以使用「手动在线」填写 Token"),
-                        this.width / 2, 102, 0xFF888888);
+                graphics.centeredText(this.font, Component.literal("使用 Microsoft 账号登录"),
+                        this.width / 2, 104, 0xFFFFFFFF);
+                graphics.centeredText(this.font, Component.literal("登录后会自动获取名称、UUID 与正版会话数据"),
+                        this.width / 2, 120, 0xFF888888);
+                graphics.centeredText(this.font, Component.literal("可随时在账号列表中使用或重新登录"),
+                        this.width / 2, 134, 0xFF888888);
             }
 
             if (!this.error.getString().isEmpty()) {

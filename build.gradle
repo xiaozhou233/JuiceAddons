@@ -30,6 +30,11 @@ dependencies {
 	// Source: https://mvnrepository.com/artifact/org.projectlombok/lombok
 	compileOnly("org.projectlombok:lombok:1.18.48")
 	annotationProcessor("org.projectlombok:lombok:1.18.48")
+	// Source: https://mvnrepository.com/artifact/net.raphimc/MinecraftAuth
+	implementation("net.raphimc:MinecraftAuth:5.0.2")
+	include("net.raphimc:MinecraftAuth:5.0.2")
+	include("net.lenni0451.commons:httpclient:1.9.2")
+	include("net.lenni0451.commons:gson:1.9.2")
 
 	implementation "com.terraformersmc:modmenu:${project.modmenu_version}"
 }
