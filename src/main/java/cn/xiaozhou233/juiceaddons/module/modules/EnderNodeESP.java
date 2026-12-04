@@ -4,26 +4,16 @@ import cn.xiaozhou233.juiceaddons.JuiceAddons;
 import cn.xiaozhou233.juiceaddons.module.Module;
 import cn.xiaozhou233.juiceaddons.module.ModuleCategory;
 import cn.xiaozhou233.juiceaddons.module.setting.BooleanSetting;
+import cn.xiaozhou233.juiceaddons.util.BlockUtils;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.multiplayer.ClientChunkCache;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.gizmos.GizmoStyle;
-import net.minecraft.gizmos.Gizmos;
 import net.minecraft.resources.Identifier;
-import net.minecraft.util.Mth;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.chunk.LevelChunk;
-import net.minecraft.world.level.chunk.LevelChunkSection;
-import net.minecraft.world.level.chunk.status.ChunkStatus;
-import net.minecraft.world.phys.Vec3;
 
-import java.util.HashSet;
 import java.util.Set;
 
 /**
@@ -48,7 +38,8 @@ public class EnderNodeESP extends Module {
                     Identifier.parse("minecraft:purple_terracotta")
             );
 
-    private int tickCounter;
+    // Start due so the first valid tick scans immediately instead of waiting a full interval.
+    private int tickCounter = SCAN_INTERVAL;
     private Set<BlockPos> foundBlocks = Set.of();
 
     private final BooleanSetting glow = addSetting(new BooleanSetting("glowEnderNode",
@@ -70,11 +61,11 @@ public class EnderNodeESP extends Module {
                 && (this.glow.get() || this.line.get());
 
         ClientLevel level = this.mc().level;
-        Minecraft minecraft = Minecraft.getInstance();
 
-        if (!needTargets || level == null || minecraft.player == null) {
+        if (!needTargets || level == null || this.mc().player == null) {
             this.foundBlocks = Set.of();
-            this.tickCounter = 0;
+            // Keep the scan due so enabling the module (or joining a world) scans right away.
+            this.tickCounter = SCAN_INTERVAL;
             return;
         }
 
@@ -83,67 +74,7 @@ public class EnderNodeESP extends Module {
         }
 
         this.tickCounter = 0;
-        this.scanChunks(level);
-    }
-
-    private void scanChunks(ClientLevel level) {
-        ClientChunkCache cache = level.getChunkSource();
-
-        int centerX = Mth.floor(this.mc().player.getX()) >> 4;
-        int centerZ = Mth.floor(this.mc().player.getZ()) >> 4;
-
-        Set<BlockPos> result = new HashSet<>();
-
-        for (int x = centerX - CHUNK_RADIUS; x <= centerX + CHUNK_RADIUS; x++) {
-            for (int z = centerZ - CHUNK_RADIUS; z <= centerZ + CHUNK_RADIUS; z++) {
-
-                LevelChunk chunk = cache.getChunk(
-                        x,
-                        z,
-                        ChunkStatus.FULL,
-                        false
-                );
-
-                if (chunk == null) {
-                    continue;
-                }
-
-                LevelChunkSection[] sections = chunk.getSections();
-
-                for (int sectionIndex = 0;
-                     sectionIndex < sections.length;
-                     sectionIndex++) {
-
-                    LevelChunkSection section = sections[sectionIndex];
-
-                    if (section.hasOnlyAir()) {
-                        continue;
-                    }
-
-                    int minY = chunk.getSectionYFromSectionIndex(sectionIndex) << 4;
-
-                    for (int bx = 0; bx < 16; bx++) {
-                        for (int by = 0; by < 16; by++) {
-                            for (int bz = 0; bz < 16; bz++) {
-
-                                if (!section.getBlockState(bx, by, bz)
-                                        .is(TARGET_BLOCK)) {
-                                    continue;
-                                }
-
-                                result.add(new BlockPos(
-                                        (x << 4) + bx,
-                                        minY + by,
-                                        (z << 4) + bz
-                                ));
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        this.foundBlocks = Set.copyOf(result);
+        this.foundBlocks = BlockUtils.scanBlocks(level, TARGET_BLOCK, CHUNK_RADIUS);
     }
 
     private void renderGizmos() {
@@ -157,32 +88,17 @@ public class EnderNodeESP extends Module {
             return;
         }
 
-        LocalPlayer player = this.mc().player;
-        ClientLevel level = this.mc().level;
-        if (player == null || level == null) {
+        if (this.mc().level == null) {
             return;
         }
 
         try {
             if (glowEnabled) {
-                for (BlockPos pos : this.foundBlocks) {
-                    // setAlwaysOnTop disables the depth test, so the glow is drawn
-                    // through walls instead of being hidden by them.
-                    Gizmos.cuboid(pos, GizmoStyle.stroke(GLOW_COLOR, GLOW_WIDTH))
-                            .setAlwaysOnTop();
-                }
+                BlockUtils.renderGlow(this.foundBlocks, GLOW_COLOR, GLOW_WIDTH);
             }
 
             if (lineEnabled) {
-                // Use the same interpolation the camera uses, otherwise the line jitters.
-                float partialTick = this.mc().getDeltaTracker().getGameTimeDeltaPartialTick(true);
-                Vec3 start = player.getEyePosition(partialTick)
-                        .add(player.getViewVector(partialTick).scale(0.5D));
-
-                for (BlockPos pos : this.foundBlocks) {
-                    Gizmos.line(start, Vec3.atCenterOf(pos), LINE_COLOR, LINE_WIDTH)
-                            .setAlwaysOnTop();
-                }
+                BlockUtils.renderLinesToBlocks(this.foundBlocks, LINE_COLOR, LINE_WIDTH);
             }
         } catch (Exception exception) {
             JuiceAddons.LOGGER.error("EnderNodeESP failed to submit gizmos", exception);

@@ -4,6 +4,7 @@ import cn.xiaozhou233.juiceaddons.JuiceAddons;
 import cn.xiaozhou233.juiceaddons.config.GuiConfig;
 import cn.xiaozhou233.juiceaddons.config.JuiceConfig;
 import cn.xiaozhou233.juiceaddons.module.modules.*;
+import cn.xiaozhou233.juiceaddons.module.modules.render.*;
 import cn.xiaozhou233.juiceaddons.module.setting.Setting;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.EnvType;
@@ -34,6 +35,8 @@ public final class ModuleManager {
 
         register(new ShulkerESP());
         register(new EnderNodeESP());
+        register(new LavaESP());
+        register(new WaterESP());
         register(new DynamicIslandModule());
         register(new AutoFish());
         register(new Nuker());
