@@ -7,19 +7,18 @@ import cn.xiaozhou233.juiceaddons.module.ModuleCategory;
 import cn.xiaozhou233.juiceaddons.module.setting.BooleanSetting;
 import cn.xiaozhou233.juiceaddons.module.setting.EnumDisplayName;
 import cn.xiaozhou233.juiceaddons.module.setting.EnumSetting;
+import cn.xiaozhou233.juiceaddons.util.BlockUtils;
 import cn.xiaozhou233.juiceaddons.util.Prefix;
 import cn.xiaozhou233.juiceaddons.util.RotationManager;
 import cn.xiaozhou233.juiceaddons.util.RotationUtils;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+
+import java.util.*;
 import java.util.concurrent.ThreadLocalRandom;
 import lombok.Getter;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLevelEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
@@ -93,6 +92,10 @@ public class Nuker extends Module {
   /** Briefly ignore the crosshair block after it changed or was mined. */
   private static final long CROSSHAIR_IGNORE_MS = 500L;
 
+  private static final int GLOW_COLOR = 0xFFFF00FF;
+
+  private static final int GLOW_WIDTH = 3;
+
   /** Fixed rotation speed, as a fraction of {@link RotationManager}'s normal pace. */
   private static final float AIM_SPEED = 0.40f;
   private static Nuker instance;
@@ -130,6 +133,10 @@ public class Nuker extends Module {
   public Nuker() {
     super("Nuker", "Automatically mines nearby matching blocks.", ModuleCategory.MISC, false);
     instance = this;
+
+    // Glow must be submitted while the gizmo collector is open, otherwise
+    // Gizmos throws and the outline never shows up.
+    LevelRenderEvents.BEFORE_GIZMOS.register(context -> this.renderTargetGlow());
 
     ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register(
         ((client, level) -> {
@@ -324,6 +331,20 @@ public class Nuker extends Module {
     this.targetState = level.getBlockState(next.pos());
     this.aimPoint = next.point();
     this.aimAt(rotation, player, next.point());
+  }
+
+  /** Outlines the block Nuker is currently aiming at, refreshed every frame. */
+  private void renderTargetGlow() {
+    BlockPos current = this.target;
+    if (!this.isEnabled() || current == null) {
+      return;
+    }
+
+    try {
+      BlockUtils.renderGlow(Collections.singleton(current), GLOW_COLOR, GLOW_WIDTH);
+    } catch (Exception exception) {
+      JuiceAddons.LOGGER.error("Nuker failed to submit gizmos", exception);
+    }
   }
 
   @Override
