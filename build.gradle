@@ -35,6 +35,9 @@ dependencies {
 	include("net.raphimc:MinecraftAuth:5.0.2")
 	include("net.lenni0451.commons:httpclient:1.9.2")
 	include("net.lenni0451.commons:gson:1.9.2")
+	// Source: https://mvnrepository.com/artifact/com.squareup.okhttp3/okhttp
+	implementation("com.squareup.okhttp3:okhttp:5.5.1")
+	include("com.squareup.okhttp3:okhttp:5.5.1")
 
 	implementation "com.terraformersmc:modmenu:${project.modmenu_version}"
 }

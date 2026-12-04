@@ -4,10 +4,13 @@ import cn.xiaozhou233.juiceaddons.account.AccountManager;
 import cn.xiaozhou233.juiceaddons.command.CommandManager;
 import cn.xiaozhou233.juiceaddons.config.JuiceConfig;
 import cn.xiaozhou233.juiceaddons.module.ModuleManager;
+import cn.xiaozhou233.juiceaddons.network.HttpClient;
 import cn.xiaozhou233.juiceaddons.util.RotationManager;
+import cn.xiaozhou233.juiceaddons.util.UpdateUtils;
 import lombok.Getter;
 import lombok.Setter;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.resources.Identifier;
@@ -17,6 +20,7 @@ import org.slf4j.LoggerFactory;
 
 public class JuiceAddons implements ClientModInitializer {
 	public static final String MOD_ID = "juiceaddons";
+	public static final String MOD_VERSION = "1.1.0";
 	@Setter
 	private static Screen pendingScreen;
 	@Getter
@@ -30,6 +34,8 @@ public class JuiceAddons implements ClientModInitializer {
 		JuiceConfig.load();
 		ModuleManager.init();
 		AccountManager.init();
+		UpdateUtils.checkUpdate();
+		ClientLifecycleEvents.CLIENT_STOPPING.register(client -> HttpClient.shutdown());
 
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			ModuleManager.tick();
