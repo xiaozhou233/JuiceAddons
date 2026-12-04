@@ -5,6 +5,8 @@ import cn.xiaozhou233.juiceaddons.mixin.KeyMappingAccessor;
 import cn.xiaozhou233.juiceaddons.module.Module;
 import cn.xiaozhou233.juiceaddons.module.ModuleCategory;
 import cn.xiaozhou233.juiceaddons.module.setting.BooleanSetting;
+import cn.xiaozhou233.juiceaddons.module.setting.EnumDisplayName;
+import cn.xiaozhou233.juiceaddons.module.setting.EnumSetting;
 import cn.xiaozhou233.juiceaddons.module.setting.NumberSetting;
 import cn.xiaozhou233.juiceaddons.util.Clock;
 import cn.xiaozhou233.juiceaddons.util.Prefix;
@@ -34,18 +36,35 @@ import net.minecraft.world.phys.Vec3;
  * {@code startUseItem}, swing packets) still runs exactly like a manual
  * right-click instead of a hand-built packet.
  * <p>
- * The module aims at the shulker that fired the bullet and then queues a
- * right-click. The click does not depend on the crosshair selecting an entity:
- * vanilla's use-item path falls through to {@code gameMode.useItem} when no
- * interaction consumes it. A bullet must be flying towards the player and must
- * already have left the shulker, otherwise the reflection can phase through the
- * shulker or be sent before it is even visible. A cooldown stops the same bullet
- * from being hit every tick as it travels back.
+ * The module aims at the shulker that fired the bullet, or at the bullet
+ * itself, and then queues a right-click. The click does not depend on the
+ * crosshair selecting an entity: vanilla's use-item path falls through to
+ * {@code gameMode.useItem} when no interaction consumes it. A bullet must be
+ * flying towards the player and, when aiming at the shulker, must already have
+ * left it, otherwise the reflection can phase through the shulker or be sent
+ * before it is even visible. A cooldown stops the same bullet from being hit
+ * every tick as it travels back. The default aim target is the shulker.
  */
 @Environment(EnvType.CLIENT)
 public class HideonleafCatch extends Module {
     /** How far from the bullet a shulker may be when the owner is not known. */
     private static final double SHULKER_SEARCH_RADIUS = 16.0D;
+
+    public enum AimTarget implements EnumDisplayName {
+        SHULKER("Shulker"),
+        BULLET("Shulker Bullet");
+
+        private final String name;
+
+        AimTarget(String name) {
+            this.name = name;
+        }
+
+        @Override
+        public String displayName() {
+            return this.name;
+        }
+    }
 
     private final RotationManager rotationManager = JuiceAddons.getRotationManager();
     private final Clock attackClock = new Clock();
@@ -56,6 +75,9 @@ public class HideonleafCatch extends Module {
     private final NumberSetting minThrowDistance = addSetting(NumberSetting.decimal("minThrowDistance",
             "Min Throw Distance", "Wait until the bullet is this far from the shulker before reflecting it.",
             "Settings", 0.8D, 0.0D, 5.0D, 0.1D));
+    private final EnumSetting<AimTarget> aimTarget = addSetting(new EnumSetting<>("aimTarget",
+            "Aim Target", "Aim at the shulker that fired the bullet, or at the bullet itself.",
+            "Settings", AimTarget.SHULKER, AimTarget.class));
     private final NumberSetting aimSpeed = addSetting(NumberSetting.decimal("aimSpeed",
             "Aim Speed", "Turn speed multiplier. 1.0 is the normal urgent aim speed; lower is slower.",
             "Settings", 0.6D, 0.1D, 5.0D, 0.1D));
@@ -133,16 +155,21 @@ public class HideonleafCatch extends Module {
             return;
         }
 
-        Shulker shulker = this.findShulker(level, bullet);
-        if (shulker == null || bullet.distanceTo(shulker) < this.minThrowDistance.get()) {
-            return;
+        Vec3 aimPoint;
+        if (this.aimTarget.get() == AimTarget.SHULKER) {
+            Shulker shulker = this.findShulker(level, bullet);
+            if (shulker == null || bullet.distanceTo(shulker) < this.minThrowDistance.get()) {
+                return;
+            }
+            aimPoint = shulker.getBoundingBox().getCenter();
+        } else {
+            aimPoint = bullet.getBoundingBox().getCenter();
         }
 
-        // Face the shulker for realism, but right-click does not need the
-        // crosshair to select it: vanilla's startUseItem falls through to
-        // gameMode.useItem when no entity/block interaction consumes the click.
+        // Right-click does not need the crosshair to select the target:
+        // vanilla's startUseItem falls through to gameMode.useItem when no
+        // entity/block interaction consumes the click.
         if (!this.rotationManager.isRotating()) {
-            Vec3 aimPoint = shulker.getBoundingBox().getCenter();
             float[] rotation = RotationUtils.getRotation(player.getEyePosition(), aimPoint);
             float pitch = Mth.clamp(rotation[1] + this.aimPitchOffset.get().floatValue(), -90.0f, 90.0f);
             this.rotationManager.rotateToUrgent(rotation[0], pitch, this.aimSpeed.get().floatValue());
