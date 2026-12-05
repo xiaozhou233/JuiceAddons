@@ -18,7 +18,7 @@ import java.util.ArrayDeque;
 import java.util.function.Consumer;
 
 public final class IrcClient {
-    private static final String URL = "ws://127.0.0.1:8080/ws/irc";
+    private static final String URL = "wss://ja.api.xiaozhou233.cn/ws/irc";
     public static final Logger LOGGER = LoggerFactory.getLogger(JuiceAddons.MOD_ID + "/irc");
 
     private static final Object LOCK = new Object();

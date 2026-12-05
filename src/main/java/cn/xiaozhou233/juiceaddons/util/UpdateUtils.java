@@ -26,7 +26,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class UpdateUtils {
     public static final Logger LOGGER = LoggerFactory.getLogger(JuiceAddons.MOD_ID + "/update");
 
-    private static final String BASE_URL = "http://127.0.0.1:8080";
+    private static final String BASE_URL = "https://ja.api.xiaozhou233.cn";
     private static final long NOTIFY_DELAY_MS = 3000L;
     private static final Gson GSON = new Gson();
     private static final AtomicBoolean CHECKING = new AtomicBoolean(false);
