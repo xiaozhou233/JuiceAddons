@@ -25,8 +25,6 @@ public final class IrcClient {
     private static final int MAX_MESSAGE_LENGTH = 256;
     private static final int MAX_QUEUED_MESSAGES = 32;
     private static final long MIN_SEND_INTERVAL_MS = 250L;
-    private static final long CONNECT_TIMEOUT_MS = 30000L;
-    private static final long DISABLE_GRACE_MS = 10000L;
     private static final long[] RECONNECT_DELAYS_MS = {1000L, 2000L, 5000L, 10000L, 30000L};
 
     @Nullable
@@ -43,8 +41,6 @@ public final class IrcClient {
     private static final ArrayDeque<String> pendingMessages = new ArrayDeque<>();
     private static int nonceCounter;
     private static long nextSendAt;
-    private static long connectionDeadlineAt;
-    private static long pendingDisableAt;
     private static boolean failureLogged;
 
     private IrcClient() {
@@ -76,8 +72,6 @@ public final class IrcClient {
         void onDisconnected(int statusCode, String reason, boolean reconnecting, long retryDelayMs);
 
         void onConnectFailed(String error, boolean reconnecting, long retryDelayMs);
-
-        void onConnectTimeout();
     }
 
     public record Welcome(
@@ -130,63 +124,21 @@ public final class IrcClient {
             nextReconnectAt = 0L;
             failureLogged = false;
 
-            if (value) {
-                pendingDisableAt = 0L;
-                connectionDeadlineAt = authenticated
-                        ? 0L
-                        : System.currentTimeMillis() + CONNECT_TIMEOUT_MS;
-            } else if (authenticated && socket != null) {
-                // Keep the session alive briefly so rapid toggling does not
-                // broadcast user_left / user_joined to everyone in the channel.
-                pendingDisableAt = System.currentTimeMillis() + DISABLE_GRACE_MS;
-                connectionDeadlineAt = 0L;
-            } else {
+            if (!value) {
                 closeLocked("IRC disabled");
             }
-        }
-    }
-
-    public static void connectNow() {
-        boolean started;
-        synchronized (LOCK) {
-            if (!enabled || reconnectBlocked || socket != null || connecting) {
-                return;
-            }
-
-            nextReconnectAt = 0L;
-            started = connectLocked();
-        }
-
-        if (started) {
-            dispatch(Listener::onConnecting);
         }
     }
 
     public static void tick() {
         boolean started = false;
-        boolean timedOut = false;
         synchronized (LOCK) {
-            if (!enabled && pendingDisableAt > 0L
-                    && System.currentTimeMillis() >= pendingDisableAt) {
-                pendingDisableAt = 0L;
-                closeLocked("IRC disabled");
-            }
-
-            if (enabled && !authenticated && connectionDeadlineAt > 0L
-                    && System.currentTimeMillis() >= connectionDeadlineAt) {
-                connectionDeadlineAt = 0L;
-                reconnectBlocked = true;
-                closeLocked("Connection timeout");
-                timedOut = true;
-            } else if (enabled && !reconnectBlocked && socket == null && !connecting
+            if (enabled && !reconnectBlocked && socket == null && !connecting
                     && System.currentTimeMillis() >= nextReconnectAt) {
                 started = connectLocked();
             }
         }
 
-        if (timedOut) {
-            dispatch(Listener::onConnectTimeout);
-        }
         if (started) {
             dispatch(Listener::onConnecting);
         }
@@ -265,15 +217,17 @@ public final class IrcClient {
         socket = null;
         connecting = false;
         authenticated = false;
-        connectionDeadlineAt = 0L;
-        pendingDisableAt = 0L;
         pendingMessages.clear();
 
         if (current != null) {
-            JsonObject quit = new JsonObject();
-            quit.addProperty("type", "quit");
-            current.send(quit.toString());
-            current.close(1000, reason);
+            // Do not send the application-level "quit" packet first: the server
+            // closes its session without completing the WebSocket close, which
+            // leaves the user shown as online until OkHttp's 60-second timeout.
+            // Closing the socket directly makes the server broadcast user_left
+            // immediately.
+            if (!current.close(1000, reason)) {
+                current.cancel();
+            }
         }
     }
 
@@ -354,7 +308,6 @@ public final class IrcClient {
             reconnectAttempt = 0;
             nextReconnectAt = 0L;
             nextSendAt = 0L;
-            connectionDeadlineAt = 0L;
             failureLogged = false;
         }
 
@@ -379,18 +332,12 @@ public final class IrcClient {
             if (enabled && !reconnectBlocked) {
                 if (statusCode == 4001) {
                     reconnectBlocked = true;
-                    connectionDeadlineAt = 0L;
                     pendingMessages.clear();
                 } else {
-                    if (connectionDeadlineAt == 0L) {
-                        connectionDeadlineAt = System.currentTimeMillis() + CONNECT_TIMEOUT_MS;
-                    }
                     delay = scheduleReconnectLocked();
                     reconnecting = true;
                 }
             } else {
-                connectionDeadlineAt = 0L;
-                pendingDisableAt = 0L;
                 pendingMessages.clear();
             }
         }
@@ -418,14 +365,9 @@ public final class IrcClient {
             authenticated = false;
 
             if (enabled && !reconnectBlocked) {
-                if (connectionDeadlineAt == 0L) {
-                    connectionDeadlineAt = System.currentTimeMillis() + CONNECT_TIMEOUT_MS;
-                }
                 delay = scheduleReconnectLocked();
                 reconnecting = true;
             } else {
-                connectionDeadlineAt = 0L;
-                pendingDisableAt = 0L;
                 pendingMessages.clear();
             }
 
@@ -596,9 +538,10 @@ public final class IrcClient {
 
         @Override
         public void onClosing(WebSocket webSocket, int code, String reason) {
-            if (isCurrent(this.connectionGeneration)) {
-                webSocket.close(1000, null);
-            }
+            // Always acknowledge the close frame, even when this connection has
+            // already been superseded. Otherwise OkHttp waits for its 60-second
+            // close timeout and the server keeps the user online in the meantime.
+            webSocket.close(1000, null);
         }
 
         @Override

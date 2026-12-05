@@ -9,7 +9,6 @@ import cn.xiaozhou233.juiceaddons.network.IrcClient;
 import cn.xiaozhou233.juiceaddons.util.Prefix;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.components.toasts.SystemToast;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.ClickEvent;
@@ -27,9 +26,11 @@ public class IRC extends Module implements IrcClient.Listener {
 
     private static final long SEND_HINT_INTERVAL_MS = 5000L;
     private static final long CONNECTION_STATUS_INTERVAL_MS = 30000L;
+    private static final long ENABLE_DEBOUNCE_MS = 3000L;
 
     private boolean connectionFailureReported;
     private boolean worldEntered;
+    private long connectNotBefore;
     private long nextSendHintAt;
     private long nextConnectionStatusAt;
     private String selfUuid;
@@ -96,20 +97,28 @@ public class IRC extends Module implements IrcClient.Listener {
             this.worldEntered = true;
         }
 
-        IrcClient.setEnabled(isEnabled());
+        if (!isEnabled()) {
+            IrcClient.setEnabled(false);
+            return;
+        }
+
+        if (System.currentTimeMillis() < this.connectNotBefore) {
+            IrcClient.setEnabled(false);
+            return;
+        }
+
+        IrcClient.setEnabled(true);
         IrcClient.tick();
     }
 
     @Override
     protected void onEnable() {
-        if (this.worldEntered) {
-            IrcClient.setEnabled(true);
-            IrcClient.connectNow();
-        }
+        this.connectNotBefore = System.currentTimeMillis() + ENABLE_DEBOUNCE_MS;
     }
 
     @Override
     protected void onDisable() {
+        this.connectNotBefore = 0L;
         boolean wasConnected = IrcClient.isConnected();
         IrcClient.setEnabled(false);
         if (wasConnected && this.showConnection.get()) {
@@ -227,30 +236,6 @@ public class IRC extends Module implements IrcClient.Listener {
         } else {
             this.muted("Unable to connect.");
         }
-    }
-
-    @Override
-    public void onConnectTimeout() {
-        if (!this.isEnabled()) {
-            return;
-        }
-
-        String message = "Unable to connect within 30 seconds. IRC has been disabled.";
-        Minecraft minecraft = Minecraft.getInstance();
-        LocalPlayer player = minecraft == null ? null : minecraft.player;
-        if (player != null) {
-            player.sendSystemMessage(Component.literal(Prefix.PREFIX + "[IRC] " + message)
-                    .withStyle(ChatFormatting.RED));
-        } else if (minecraft != null && minecraft.gui != null) {
-            SystemToast.add(
-                    minecraft.gui.toastManager(),
-                    new SystemToast.SystemToastId(5000L),
-                    Component.literal("JuiceAddons IRC"),
-                    Component.literal(message)
-            );
-        }
-
-        this.setEnabled(false);
     }
 
     private void showSendHintIfDue() {
