@@ -20,10 +20,14 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.particles.ParticleOptions;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.Util;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.projectile.FishingHook;
 import net.minecraft.world.item.FishingRodItem;
@@ -53,6 +57,10 @@ public class AutoFish extends Module {
     private static final double TIMER_SCAN_RADIUS = 8.0D;
     private static final long JOIN_TIMEOUT_MS = 3000L;
     private static final long DEAD_TIMEOUT_MS = 3000L;
+    private static final double DUST_RANGE = 1.0D;
+    private static final long DUST_OBSERVATION_GAP_MS = 50L;
+    private static final long DUST_RESET_MS = 3000L;
+    private static final int DUST_MIN_OBSERVATIONS = 2;
     private static final Pattern TIMER_PATTERN = Pattern.compile("\\d+(\\.\\d+)?s?");
     private static AutoFish instance;
 
@@ -76,6 +84,14 @@ public class AutoFish extends Module {
     private FishingHook trackedHook;
     private int timerScanCooldown;
     private int scanTicker;
+    private long dustFirstSeenAt;
+    private long dustLastSeenAt;
+    private long dustLastObservedAt;
+    private int dustObservations;
+    private boolean dustRethrowTriggered;
+    private boolean rethrowPending;
+    private Entity hookedEntity;
+    private long hookedEntitySince;
 
     private final BooleanSetting autoDisabled = addSetting(new BooleanSetting("autoDisabled",
             "Auto Disabled", "Disable the module when world change.", "Settings", true));
@@ -87,6 +103,16 @@ public class AutoFish extends Module {
             "Auto Throw First Delay (ms)", "Delay after switching to a fishing rod before the first throw.", "Throw", 500, 0, 60000));
     private final BooleanSetting doNotWaitHookDead = addSetting(new BooleanSetting("doNotWaitHookDead",
             "Do Not Wait Hook Dead", "Throw immediately instead of waiting for the old bobber to disappear.", "Throw", false));
+    private final BooleanSetting dustRethrow = addSetting(new BooleanSetting("dustRethrow",
+            "Dust Rethrow", "Re-throw when a dust particle stays near the hook.", "Throw", false));
+    private final NumberSetting dustRethrowDelay = addSetting(NumberSetting.integer("dustRethrowDelay",
+            "Dust Rethrow Delay (ms)", "How long the dust particle must stay near the hook before re-throwing.",
+            "Throw", 5000, 100, 60000));
+    private final BooleanSetting entityRethrow = addSetting(new BooleanSetting("entityRethrow",
+            "Entity Rethrow", "Re-throw when the hook is attached to a living entity.", "Throw", false));
+    private final NumberSetting entityRethrowDelay = addSetting(NumberSetting.integer("entityRethrowDelay",
+            "Entity Rethrow Delay (ms)", "How long the hook must stay attached to an entity before re-throwing.",
+            "Throw", 3000, 0, 60000));
 
     private final BooleanSetting autoCatch = addSetting(new BooleanSetting("autoCatch",
             "Auto Catch", "Retrieve the rod automatically when a fish bites.", "Catch", true));
@@ -177,6 +203,148 @@ public class AutoFish extends Module {
         }
     }
 
+    /** Called by the {@code ClientLevelMixin} particle hook. */
+    public static void onParticle(ParticleOptions particle, double x, double y, double z) {
+        AutoFish module = instance;
+        if (module == null || !module.isEnabled() || !module.dustRethrow.get()) {
+            return;
+        }
+        if (particle.getType() != ParticleTypes.DUST) {
+            return;
+        }
+
+        try {
+            module.handleDustParticle(x, y, z);
+        } catch (RuntimeException exception) {
+            JuiceAddons.LOGGER.error("[AutoFish] failed to inspect dust particle", exception);
+        }
+    }
+
+    private void handleDustParticle(double x, double y, double z) {
+        FishingHook hook = this.trackedHook;
+        if (!isUsable(hook)) {
+            LocalPlayer player = this.mc().player;
+            hook = player == null ? null : player.fishing;
+        }
+        if (!isUsable(hook)) {
+            return;
+        }
+
+        if (Math.abs(x - hook.getX()) > DUST_RANGE
+                || Math.abs(y - hook.getY()) > DUST_RANGE
+                || Math.abs(z - hook.getZ()) > DUST_RANGE) {
+            return;
+        }
+
+        long now = Util.getMillis();
+        if (this.dustFirstSeenAt == 0L) {
+            this.dustFirstSeenAt = now;
+        }
+        // Count separate appearances instead of every particle in one burst.
+        if (now - this.dustLastObservedAt >= DUST_OBSERVATION_GAP_MS) {
+            this.dustObservations++;
+            this.dustLastObservedAt = now;
+        }
+        this.dustLastSeenAt = now;
+    }
+
+    /**
+     * Retrieves the rod when the dust particle has been near the hook for long
+     * enough. The normal throw path then casts again once the old bobber is gone.
+     */
+    private boolean handleDustRethrow(FishingHook hook, long now) {
+        if (!this.dustRethrow.get() || this.dustRethrowTriggered) {
+            return false;
+        }
+        if (hook == null || !this.heldRod || this.waiting != null || manualUseThisTick) {
+            return false;
+        }
+        if (this.dustFirstSeenAt == 0L) {
+            return false;
+        }
+
+        if (now - this.dustLastSeenAt > DUST_RESET_MS) {
+            this.resetDust();
+            return false;
+        }
+
+        if (this.dustObservations < DUST_MIN_OBSERVATIONS) {
+            return false;
+        }
+
+        if (now - this.dustFirstSeenAt < Math.round(this.dustRethrowDelay.get())) {
+            return false;
+        }
+
+        this.resetDust();
+        this.dustRethrowTriggered = true;
+        this.startRethrow("dust");
+        return true;
+    }
+
+    /** Retrieves the rod when the bobber has been attached to a living entity long enough. */
+    private boolean handleEntityRethrow(FishingHook hook, LocalPlayer player, long now) {
+        if (!this.entityRethrow.get()) {
+            this.resetEntityRethrow();
+            return false;
+        }
+        if (hook == null || !this.heldRod) {
+            this.resetEntityRethrow();
+            return false;
+        }
+        if (this.waiting != null || manualUseThisTick) {
+            return false;
+        }
+
+        Entity hooked = hook.getHookedIn();
+        if (!(hooked instanceof LivingEntity)
+                || hooked instanceof ArmorStand
+                || hooked == player
+                || hooked.isRemoved()) {
+            this.resetEntityRethrow();
+            return false;
+        }
+
+        if (hooked != this.hookedEntity) {
+            this.hookedEntity = hooked;
+            this.hookedEntitySince = now;
+        }
+
+        if (now - this.hookedEntitySince < Math.round(this.entityRethrowDelay.get())) {
+            return false;
+        }
+
+        this.resetEntityRethrow();
+        this.resetDust();
+        this.startRethrow("entity");
+        return true;
+    }
+
+    private void resetEntityRethrow() {
+        this.hookedEntity = null;
+        this.hookedEntitySince = 0L;
+    }
+
+    private void startRethrow(String reason) {
+        this.rethrowPending = true;
+
+        if (this.verbose.get()) {
+            JuiceAddons.LOGGER.info("[AutoFish] rethrow ({})", reason);
+        }
+
+        this.rightClick();
+        this.waiting = HookWaitingState.WAITING_DEAD;
+        this.throwClock.update();
+    }
+
+    private void resetDust() {
+        this.dustFirstSeenAt = 0L;
+        this.dustLastSeenAt = 0L;
+        this.dustLastObservedAt = 0L;
+        this.dustObservations = 0;
+        this.dustRethrowTriggered = false;
+    }
+
     @Override
     public void tick() {
         Minecraft minecraft = this.mc();
@@ -203,6 +371,10 @@ public class AutoFish extends Module {
             }
             pendingCatch = false;
             return;
+        }
+
+        if (!this.dustRethrow.get()) {
+            this.resetDust();
         }
 
         if (!this.wasEnabled) {
@@ -258,6 +430,15 @@ public class AutoFish extends Module {
         if (this.autoCatch.get() && this.useFishTimerCheck.get()
                 && timerText != null && timerText.endsWith("!!!")) {
             this.doCatch(hook, "timer");
+        }
+
+        long now = Util.getMillis();
+        if (this.handleEntityRethrow(hook, player, now)) {
+            return;
+        }
+
+        if (this.handleDustRethrow(hook, now)) {
+            return;
         }
 
         this.doThrow(hook);
@@ -469,10 +650,12 @@ public class AutoFish extends Module {
         this.rightClick();
         this.waiting = HookWaitingState.WAITING_DEAD;
         this.throwClock.update();
+        this.resetDust();
+        this.resetEntityRethrow();
     }
 
     private void doThrow(FishingHook hook) {
-        if (!this.autoThrow.get()
+        if ((!this.autoThrow.get() && !this.rethrowPending)
                 || manualUseThisTick
                 || !this.heldRod
                 || this.waiting == HookWaitingState.WAITING_JOIN
@@ -490,6 +673,9 @@ public class AutoFish extends Module {
         this.rightClick();
         this.waiting = HookWaitingState.WAITING_JOIN;
         this.catchClock.update();
+        this.rethrowPending = false;
+        this.resetDust();
+        this.resetEntityRethrow();
     }
 
     private void rightClick() {
@@ -504,6 +690,9 @@ public class AutoFish extends Module {
         this.heldRod = false;
         this.trackedHook = null;
         this.pausedByContainer = false;
+        this.rethrowPending = false;
+        this.resetDust();
+        this.resetEntityRethrow();
         timerText = null;
         pendingCatch = false;
     }

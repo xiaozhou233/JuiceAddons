@@ -11,6 +11,7 @@
 		"KeyMappingAccessor",
 		"MinecraftAccessor",
 		"MinecraftMixin",
+		"ClientLevelMixin",
 		"ClientPacketListenerMixin",
 		"ClientCommonPacketListenerMixin"
 	],
