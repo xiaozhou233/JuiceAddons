@@ -26,6 +26,7 @@ public final class IrcClient {
     private static final int MAX_QUEUED_MESSAGES = 32;
     private static final long MIN_SEND_INTERVAL_MS = 250L;
     private static final long CONNECT_TIMEOUT_MS = 30000L;
+    private static final long DISABLE_GRACE_MS = 10000L;
     private static final long[] RECONNECT_DELAYS_MS = {1000L, 2000L, 5000L, 10000L, 30000L};
 
     @Nullable
@@ -43,6 +44,7 @@ public final class IrcClient {
     private static int nonceCounter;
     private static long nextSendAt;
     private static long connectionDeadlineAt;
+    private static long pendingDisableAt;
     private static boolean failureLogged;
 
     private IrcClient() {
@@ -129,7 +131,15 @@ public final class IrcClient {
             failureLogged = false;
 
             if (value) {
-                connectionDeadlineAt = System.currentTimeMillis() + CONNECT_TIMEOUT_MS;
+                pendingDisableAt = 0L;
+                connectionDeadlineAt = authenticated
+                        ? 0L
+                        : System.currentTimeMillis() + CONNECT_TIMEOUT_MS;
+            } else if (authenticated && socket != null) {
+                // Keep the session alive briefly so rapid toggling does not
+                // broadcast user_left / user_joined to everyone in the channel.
+                pendingDisableAt = System.currentTimeMillis() + DISABLE_GRACE_MS;
+                connectionDeadlineAt = 0L;
             } else {
                 closeLocked("IRC disabled");
             }
@@ -156,6 +166,12 @@ public final class IrcClient {
         boolean started = false;
         boolean timedOut = false;
         synchronized (LOCK) {
+            if (!enabled && pendingDisableAt > 0L
+                    && System.currentTimeMillis() >= pendingDisableAt) {
+                pendingDisableAt = 0L;
+                closeLocked("IRC disabled");
+            }
+
             if (enabled && !authenticated && connectionDeadlineAt > 0L
                     && System.currentTimeMillis() >= connectionDeadlineAt) {
                 connectionDeadlineAt = 0L;
@@ -208,6 +224,12 @@ public final class IrcClient {
         }
     }
 
+    public static boolean isConnected() {
+        synchronized (LOCK) {
+            return authenticated && socket != null;
+        }
+    }
+
     public static void shutdown() {
         synchronized (LOCK) {
             enabled = false;
@@ -244,6 +266,7 @@ public final class IrcClient {
         connecting = false;
         authenticated = false;
         connectionDeadlineAt = 0L;
+        pendingDisableAt = 0L;
         pendingMessages.clear();
 
         if (current != null) {
@@ -367,6 +390,7 @@ public final class IrcClient {
                 }
             } else {
                 connectionDeadlineAt = 0L;
+                pendingDisableAt = 0L;
                 pendingMessages.clear();
             }
         }
@@ -401,6 +425,7 @@ public final class IrcClient {
                 reconnecting = true;
             } else {
                 connectionDeadlineAt = 0L;
+                pendingDisableAt = 0L;
                 pendingMessages.clear();
             }
 

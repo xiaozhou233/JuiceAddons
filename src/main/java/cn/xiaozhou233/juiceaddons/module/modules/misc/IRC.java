@@ -110,7 +110,11 @@ public class IRC extends Module implements IrcClient.Listener {
 
     @Override
     protected void onDisable() {
+        boolean wasConnected = IrcClient.isConnected();
         IrcClient.setEnabled(false);
+        if (wasConnected && this.showConnection.get()) {
+            this.muted("Disconnected");
+        }
     }
 
     @Override
@@ -122,7 +126,7 @@ public class IRC extends Module implements IrcClient.Listener {
         this.connectionFailureReported = false;
         this.selfUuid = welcome.uuid();
 
-        if (!this.showConnection.get()) {
+        if (!this.isEnabled() || !this.showConnection.get()) {
             return;
         }
 
@@ -146,7 +150,7 @@ public class IRC extends Module implements IrcClient.Listener {
 
     @Override
     public void onChat(IrcClient.ChatMessage message) {
-        if (!this.showChat.get() || message.message() == null) {
+        if (!this.isEnabled() || !this.showChat.get() || message.message() == null) {
             return;
         }
 
@@ -163,7 +167,7 @@ public class IRC extends Module implements IrcClient.Listener {
 
     @Override
     public void onUserJoined(IrcClient.UserEvent event) {
-        if (isSelf(event) || !this.showJoinLeave.get()) {
+        if (!this.isEnabled() || isSelf(event) || !this.showJoinLeave.get()) {
             return;
         }
 
@@ -172,7 +176,7 @@ public class IRC extends Module implements IrcClient.Listener {
 
     @Override
     public void onUserLeft(IrcClient.UserEvent event) {
-        if (isSelf(event) || !this.showJoinLeave.get()) {
+        if (!this.isEnabled() || isSelf(event) || !this.showJoinLeave.get()) {
             return;
         }
 
@@ -181,13 +185,17 @@ public class IRC extends Module implements IrcClient.Listener {
 
     @Override
     public void onError(String code, String message) {
-        if (this.showErrors.get()) {
+        if (this.isEnabled() && this.showErrors.get()) {
             this.error("Error [" + code + "]: " + blankToEmpty(message));
         }
     }
 
     @Override
     public void onDisconnected(int statusCode, String reason, boolean reconnecting, long retryDelayMs) {
+        if (!this.isEnabled()) {
+            return;
+        }
+
         if (statusCode == 4001) {
             if (this.showErrors.get() || this.showConnection.get()) {
                 this.error("Session replaced by another connection. Toggle the IRC module to reconnect.");
@@ -209,7 +217,7 @@ public class IRC extends Module implements IrcClient.Listener {
 
     @Override
     public void onConnectFailed(String error, boolean reconnecting, long retryDelayMs) {
-        if (!this.showConnection.get() || this.connectionFailureReported) {
+        if (!this.isEnabled() || !this.showConnection.get() || this.connectionFailureReported) {
             return;
         }
 
