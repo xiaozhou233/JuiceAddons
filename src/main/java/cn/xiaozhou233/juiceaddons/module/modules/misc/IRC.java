@@ -1,5 +1,7 @@
 package cn.xiaozhou233.juiceaddons.module.modules.misc;
 
+import cn.xiaozhou233.juiceaddons.JuiceAddons;
+import cn.xiaozhou233.juiceaddons.config.JuiceConfig;
 import cn.xiaozhou233.juiceaddons.module.Module;
 import cn.xiaozhou233.juiceaddons.module.ModuleCategory;
 import cn.xiaozhou233.juiceaddons.module.setting.BooleanSetting;
@@ -9,14 +11,27 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.toasts.SystemToast;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundEvents;
+
+import java.util.Optional;
 
 public class IRC extends Module implements IrcClient.Listener {
+    public static final Identifier HINT_DISMISS_ID = JuiceAddons.id("irc_hint_dismiss");
+
     private static IRC instance;
 
+    private static final long SEND_HINT_INTERVAL_MS = 5000L;
+    private static final long CONNECTION_STATUS_INTERVAL_MS = 30000L;
+
     private boolean connectionFailureReported;
-    private boolean disablingAfterTimeout;
     private boolean worldEntered;
+    private long nextSendHintAt;
+    private long nextConnectionStatusAt;
     private String selfUuid;
 
     private final BooleanSetting showChat = addSetting(new BooleanSetting("showChat",
@@ -27,6 +42,8 @@ public class IRC extends Module implements IrcClient.Listener {
             "Show Connection", "Show connection status, reconnects and the MOTD.", "Display", true));
     private final BooleanSetting showErrors = addSetting(new BooleanSetting("showErrors",
             "Show Errors", "Show IRC server errors such as rate limits.", "Display", true));
+    private final BooleanSetting showSendHint = addSetting(new BooleanSetting("showSendHint",
+            "Show /jac Hint", "Show a one-time hint about /jac when receiving IRC messages.", "Display", true));
 
     public IRC() {
         super("IRC", "Global IRC chat. Send messages with /jac <message>.", ModuleCategory.MISC, true);
@@ -44,6 +61,26 @@ public class IRC extends Module implements IrcClient.Listener {
 
     public static void shutdown() {
         IrcClient.shutdown();
+    }
+
+    public static void dismissSendHint() {
+        IRC current = instance;
+        if (current != null && current.showSendHint.get()) {
+            current.showSendHint.set(false);
+            JuiceConfig.save();
+        }
+
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft != null) {
+            minecraft.getSoundManager().play(
+                    SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+
+            LocalPlayer player = minecraft.player;
+            if (player != null) {
+                player.sendSystemMessage(Component.literal(
+                        Prefix.PREFIX + "[IRC] 已关闭消息提示。").withStyle(ChatFormatting.GRAY));
+            }
+        }
     }
 
     @Override
@@ -65,7 +102,6 @@ public class IRC extends Module implements IrcClient.Listener {
 
     @Override
     protected void onEnable() {
-        this.connectionFailureReported = false;
         if (this.worldEntered) {
             IrcClient.setEnabled(true);
             IrcClient.connectNow();
@@ -75,9 +111,6 @@ public class IRC extends Module implements IrcClient.Listener {
     @Override
     protected void onDisable() {
         IrcClient.setEnabled(false);
-        if (this.showConnection.get() && !this.disablingAfterTimeout) {
-            this.muted("Disconnected");
-        }
     }
 
     @Override
@@ -92,6 +125,12 @@ public class IRC extends Module implements IrcClient.Listener {
         if (!this.showConnection.get()) {
             return;
         }
+
+        long now = System.currentTimeMillis();
+        if (now < this.nextConnectionStatusAt) {
+            return;
+        }
+        this.nextConnectionStatusAt = now + CONNECTION_STATUS_INTERVAL_MS;
 
         String rank = blankToEmpty(welcome.rank());
         String rankText = rank.isEmpty() ? "" : " (" + rank + ")";
@@ -114,7 +153,12 @@ public class IRC extends Module implements IrcClient.Listener {
         String rankPrefix = blankToEmpty(message.rankPrefix());
         String author = blankToEmpty(message.username());
         String prefix = rankPrefix.isEmpty() ? author : rankPrefix + " " + author;
+
         this.send(Component.literal(Prefix.PREFIX + "[IRC] " + prefix + ": " + message.message()));
+
+        if (!isSelfMessage(message)) {
+            this.showSendHintIfDue();
+        }
     }
 
     @Override
@@ -198,13 +242,36 @@ public class IRC extends Module implements IrcClient.Listener {
             );
         }
 
-        this.disablingAfterTimeout = true;
         this.setEnabled(false);
-        this.disablingAfterTimeout = false;
+    }
+
+    private void showSendHintIfDue() {
+        if (!this.showSendHint.get()) {
+            return;
+        }
+
+        long now = System.currentTimeMillis();
+        if (now < this.nextSendHintAt) {
+            return;
+        }
+        this.nextSendHintAt = now + SEND_HINT_INTERVAL_MS;
+
+        Component button = Component.literal("[知道了，不再提示]").withStyle(style -> style
+                .withColor(ChatFormatting.GREEN)
+                .withUnderlined(true)
+                .withClickEvent(new ClickEvent.Custom(HINT_DISMISS_ID, Optional.empty()))
+                .withHoverEvent(new HoverEvent.ShowText(Component.literal("不再显示此提示"))));
+
+        this.send(Component.literal(Prefix.PREFIX + "[IRC] 使用 /jac <消息> 来发送消息 ")
+                .append(button));
     }
 
     private boolean isSelf(IrcClient.UserEvent event) {
         return this.selfUuid != null && this.selfUuid.equalsIgnoreCase(event.uuid());
+    }
+
+    private boolean isSelfMessage(IrcClient.ChatMessage message) {
+        return this.selfUuid != null && this.selfUuid.equalsIgnoreCase(message.uuid());
     }
 
     private static String userEventText(IrcClient.UserEvent event, String action) {

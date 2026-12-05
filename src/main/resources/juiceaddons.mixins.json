@@ -11,7 +11,8 @@
 		"KeyMappingAccessor",
 		"MinecraftAccessor",
 		"MinecraftMixin",
-		"ClientPacketListenerMixin"
+		"ClientPacketListenerMixin",
+		"ClientCommonPacketListenerMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1
