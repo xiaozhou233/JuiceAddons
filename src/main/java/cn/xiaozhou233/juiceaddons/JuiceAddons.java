@@ -21,7 +21,7 @@ import org.slf4j.LoggerFactory;
 
 public class JuiceAddons implements ClientModInitializer {
 	public static final String MOD_ID = "juiceaddons";
-	public static final String MOD_VERSION = "1.1.0";
+	public static final String MOD_VERSION = "1.2.0";
 	@Setter
 	private static Screen pendingScreen;
 	@Getter
