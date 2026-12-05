@@ -5,6 +5,7 @@ import cn.xiaozhou233.juiceaddons.config.JuiceConfig;
 import cn.xiaozhou233.juiceaddons.module.modules.macro.AutoFish;
 import cn.xiaozhou233.juiceaddons.render.Render2D;
 import cn.xiaozhou233.juiceaddons.ui.hud.HudRender;
+import cn.xiaozhou233.juiceaddons.util.Lang;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.gui.Font;
@@ -36,9 +37,10 @@ public final class HudEditor {
         int islandX = HudRender.resolveX(config.dynamicIsland.x, islandWidth, screenWidth);
         int islandY = config.dynamicIsland.y;
 
-        HudRender.island(graphics, font, islandX, islandY, "JuiceAddons | Ping 0");
+        HudRender.island(graphics, font, islandX, islandY,
+                Lang.tr("hud.island", "JuiceAddons | {}", Lang.tr("hud.ping", "Ping {}", 0)));
         this.drawFrame(graphics, font, islandX, islandY, islandWidth,
-                HudRender.ISLAND_HEIGHT, "DynamicIsland");
+                HudRender.ISLAND_HEIGHT, Lang.tr("hud.editor.dynamic_island", "DynamicIsland"));
 
         // ---- FishTimer ----------------------------------------------------
         String timerText = AutoFish.getTimerText();
@@ -52,9 +54,9 @@ public final class HudEditor {
 
         HudRender.timer(graphics, font, timerX, timerY, timerWidth, timerText);
         this.drawFrame(graphics, font, timerX, timerY, timerWidth,
-                HudRender.TIMER_HEIGHT, "FishTimer");
+                HudRender.TIMER_HEIGHT, Lang.tr("hud.editor.fish_timer", "FishTimer"));
 
-        String hint = "Drag HUD elements  |  Right click: reset";
+        String hint = Lang.tr("hud.editor.hint", "Drag HUD elements  |  Right click: reset");
         Render2D.text(graphics, font, hint,
                 (screenWidth - font.width(hint)) / 2, screenHeight - 16,
                 ClickGuiTheme.TEXT_DIM, false);

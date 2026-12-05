@@ -9,6 +9,7 @@ import cn.xiaozhou233.juiceaddons.module.setting.BooleanSetting;
 import cn.xiaozhou233.juiceaddons.module.setting.NumberSetting;
 import cn.xiaozhou233.juiceaddons.util.Clock;
 import cn.xiaozhou233.juiceaddons.ui.hud.FishTimerHud;
+import cn.xiaozhou233.juiceaddons.util.Lang;
 import cn.xiaozhou233.juiceaddons.util.Prefix;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
@@ -109,7 +110,7 @@ public class AutoFish extends Module {
             "Verbose", "Log every throw, catch and detected sound to the game log.", "HUD / Debug", false));
 
     public AutoFish() {
-        super("Auto Fish", "Automatically throws and retrieves the fishing rod.", ModuleCategory.MISC, false);
+        super("Auto Fish", "Automatically throws and retrieves the fishing rod.", ModuleCategory.MACRO, false);
         instance = this;
 
         ClientTickEvents.START_CLIENT_TICK.register(client -> manualUseThisTick = false);
@@ -117,7 +118,8 @@ public class AutoFish extends Module {
             if(isEnabled() && autoDisabled.get()) {
                 if (client.player != null) {
                     client.player.sendSystemMessage(Component.literal(
-                                    Prefix.PREFIX + "[AutoFish] World Change! Disabled AutoFish.")
+                                    Prefix.PREFIX + Lang.tr("msg.autofish.world_change",
+                                            "[AutoFish] World Change! Disabled AutoFish."))
                             .withStyle(ChatFormatting.RED));
                 }
                 setEnabled(false);
@@ -149,7 +151,8 @@ public class AutoFish extends Module {
         }
 
         player.sendSystemMessage(Component.literal(
-                        Prefix.PREFIX + "[AutoFish] " + (enabled ? "Enabled" : "Disabled"))
+                        Prefix.PREFIX + Lang.tr(enabled ? "msg.autofish.enabled" : "msg.autofish.disabled",
+                                enabled ? "[AutoFish] Enabled" : "[AutoFish] Disabled"))
                 .withStyle(enabled ? ChatFormatting.GREEN : ChatFormatting.RED));
     }
 
@@ -214,7 +217,8 @@ public class AutoFish extends Module {
             pendingCatch = false;
             if (!this.pausedByContainer) {
                 this.pausedByContainer = true;
-                player.sendSystemMessage(Component.literal(Prefix.PREFIX + "[AutoFish] Paused - container screen open")
+                player.sendSystemMessage(Component.literal(Prefix.PREFIX
+                                + Lang.tr("msg.autofish.paused", "[AutoFish] Paused - container screen open"))
                         .withStyle(ChatFormatting.YELLOW));
             }
             return;
@@ -222,7 +226,8 @@ public class AutoFish extends Module {
 
         if (this.pausedByContainer) {
             this.pausedByContainer = false;
-            player.sendSystemMessage(Component.literal(Prefix.PREFIX + "[AutoFish] Resumed")
+            player.sendSystemMessage(Component.literal(Prefix.PREFIX
+                            + Lang.tr("msg.autofish.resumed", "[AutoFish] Resumed"))
                     .withStyle(ChatFormatting.GREEN));
         }
 

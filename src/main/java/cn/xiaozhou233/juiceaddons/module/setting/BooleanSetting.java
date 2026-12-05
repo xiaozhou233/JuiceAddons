@@ -1,5 +1,6 @@
 package cn.xiaozhou233.juiceaddons.module.setting;
 
+import cn.xiaozhou233.juiceaddons.util.Lang;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 
@@ -12,7 +13,9 @@ public final class BooleanSetting extends Setting<Boolean> {
 
     @Override
     public String displayValue() {
-        return Boolean.TRUE.equals(this.get()) ? "On" : "Off";
+        return Boolean.TRUE.equals(this.get())
+                ? Lang.tr("value.on", "On")
+                : Lang.tr("value.off", "Off");
     }
 
     @Override

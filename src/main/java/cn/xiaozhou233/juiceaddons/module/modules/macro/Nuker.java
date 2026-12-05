@@ -8,6 +8,7 @@ import cn.xiaozhou233.juiceaddons.module.setting.BooleanSetting;
 import cn.xiaozhou233.juiceaddons.module.setting.EnumDisplayName;
 import cn.xiaozhou233.juiceaddons.module.setting.EnumSetting;
 import cn.xiaozhou233.juiceaddons.util.BlockUtils;
+import cn.xiaozhou233.juiceaddons.util.Lang;
 import cn.xiaozhou233.juiceaddons.util.Prefix;
 import cn.xiaozhou233.juiceaddons.util.RotationManager;
 import cn.xiaozhou233.juiceaddons.util.RotationUtils;
@@ -131,7 +132,7 @@ public class Nuker extends Module {
   private long lastEscapeAtMs;
 
   public Nuker() {
-    super("Nuker", "Automatically mines nearby matching blocks.", ModuleCategory.MISC, false);
+    super("Nuker", "Automatically mines nearby matching blocks.", ModuleCategory.MACRO, false);
     instance = this;
 
     // Glow must be submitted while the gizmo collector is open, otherwise
@@ -143,7 +144,8 @@ public class Nuker extends Module {
           if (isEnabled() && autoDisabled.get()) {
             if (client.player != null) {
               client.player.sendSystemMessage(
-                  Component.literal(Prefix.PREFIX + "[Nuker] World Change! Disabled Nuker.")
+                  Component.literal(Prefix.PREFIX + Lang.tr("msg.nuker.world_change",
+                          "[Nuker] World Change! Disabled Nuker."))
                       .withStyle(ChatFormatting.RED));
             }
             setEnabled(false);
@@ -184,7 +186,9 @@ public class Nuker extends Module {
   public void onEnable() {
     mc().player
         .sendSystemMessage(
-            Component.literal(Prefix.PREFIX + "[Nuker] Enabled.").withStyle(ChatFormatting.GREEN));
+            Component.literal(Prefix.PREFIX
+                    + Lang.tr("msg.nuker.enabled", "[Nuker] Enabled."))
+                .withStyle(ChatFormatting.GREEN));
   }
 
   @Override
@@ -351,7 +355,8 @@ public class Nuker extends Module {
   protected void onDisable() {
     mc().player
         .sendSystemMessage(
-            Component.literal(Prefix.PREFIX + "[Nuker] Disabled.").withStyle(ChatFormatting.RED));
+            Component.literal(Prefix.PREFIX
+                    + Lang.tr("msg.nuker.disabled", "[Nuker] Disabled.")).withStyle(ChatFormatting.RED));
     this.stopMining(this.mc());
     this.stopAiming();
   }

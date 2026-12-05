@@ -51,7 +51,7 @@ public final class EnumWidget implements SettingWidget {
         int nameWidth = Math.max(0, usable - valueWidth - VALUE_GAP);
 
         Render2D.text(graphics, font,
-                GuiText.trim(font, this.setting.getName(), nameWidth),
+                GuiText.trim(font, this.setting.getDisplayName(), nameWidth),
                 x + ClickGuiTheme.SETTING_INDENT, y + 4, ClickGuiTheme.TEXT_DIM, false);
         Render2D.textRight(graphics, font, value, x + width - ClickGuiTheme.SETTING_INDENT, y + 4,
                 ClickGuiTheme.TEXT, false);

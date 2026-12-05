@@ -6,6 +6,7 @@ import cn.xiaozhou233.juiceaddons.module.setting.Setting;
 import cn.xiaozhou233.juiceaddons.render.Render2D;
 import cn.xiaozhou233.juiceaddons.ui.clickgui.widget.SettingWidget;
 import cn.xiaozhou233.juiceaddons.ui.clickgui.widget.SettingWidgets;
+import cn.xiaozhou233.juiceaddons.util.Lang;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
@@ -75,7 +76,7 @@ public final class ModuleEntry {
         int height = 1;
         String lastGroup = "";
         for (SettingWidget widget : this.widgets) {
-            String group = widget.setting().getGroup();
+            String group = widget.setting().getDisplayGroup();
             if (!group.isEmpty() && !group.equals(lastGroup)) {
                 height += ClickGuiTheme.GROUP_HEIGHT;
                 lastGroup = group;
@@ -96,7 +97,7 @@ public final class ModuleEntry {
 
         int key = this.keybind();
         if (key < 0) {
-            return "NONE";
+            return Lang.tr("gui.keybind.none", "NONE");
         }
         return InputConstants.Type.KEYSYM.getOrCreate(key).getDisplayName().getString();
     }
@@ -150,7 +151,7 @@ public final class ModuleEntry {
         int nameMaxWidth = chipX - x - 14;
 
         Render2D.text(graphics, font,
-                GuiText.trim(font, this.module.getName(), nameMaxWidth),
+                GuiText.trim(font, this.module.getDisplayName(), nameMaxWidth),
                 x + 8, y + 4,
                 enabled ? ClickGuiTheme.TEXT : ClickGuiTheme.TEXT_DIM, false);
 
@@ -187,7 +188,7 @@ public final class ModuleEntry {
         int cursorY = bodyTop + 1;
         String lastGroup = "";
         for (SettingWidget widget : this.widgets) {
-            String group = widget.setting().getGroup();
+            String group = widget.setting().getDisplayGroup();
             if (!group.isEmpty() && !group.equals(lastGroup)) {
                 Render2D.text(graphics, font, group.toUpperCase(Locale.ROOT),
                         x + ClickGuiTheme.SETTING_INDENT, cursorY + 1, GROUP_HEADER_COLOR, false);
@@ -240,7 +241,7 @@ public final class ModuleEntry {
         int cursorY = y + ClickGuiTheme.ROW_HEIGHT + 1;
         String lastGroup = "";
         for (SettingWidget widget : this.widgets) {
-            String group = widget.setting().getGroup();
+            String group = widget.setting().getDisplayGroup();
             if (!group.isEmpty() && !group.equals(lastGroup)) {
                 if (GuiText.inside(mouseX, mouseY, x, cursorY, width, ClickGuiTheme.GROUP_HEIGHT)) {
                     return true;
@@ -266,7 +267,7 @@ public final class ModuleEntry {
         int cursorY = y + ClickGuiTheme.ROW_HEIGHT + 1;
         String lastGroup = "";
         for (SettingWidget widget : this.widgets) {
-            String group = widget.setting().getGroup();
+            String group = widget.setting().getDisplayGroup();
             if (!group.isEmpty() && !group.equals(lastGroup)) {
                 cursorY += ClickGuiTheme.GROUP_HEIGHT;
                 lastGroup = group;
@@ -296,7 +297,7 @@ public final class ModuleEntry {
         int cursorY = y + ClickGuiTheme.ROW_HEIGHT + 1;
         String lastGroup = "";
         for (SettingWidget widget : this.widgets) {
-            String group = widget.setting().getGroup();
+            String group = widget.setting().getDisplayGroup();
             if (!group.isEmpty() && !group.equals(lastGroup)) {
                 cursorY += ClickGuiTheme.GROUP_HEIGHT;
                 lastGroup = group;

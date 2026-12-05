@@ -9,6 +9,7 @@ import cn.xiaozhou233.juiceaddons.module.setting.EnumDisplayName;
 import cn.xiaozhou233.juiceaddons.module.setting.EnumSetting;
 import cn.xiaozhou233.juiceaddons.module.setting.NumberSetting;
 import cn.xiaozhou233.juiceaddons.util.Clock;
+import cn.xiaozhou233.juiceaddons.util.Lang;
 import cn.xiaozhou233.juiceaddons.util.Prefix;
 import cn.xiaozhou233.juiceaddons.util.RotationManager;
 import cn.xiaozhou233.juiceaddons.util.RotationUtils;
@@ -96,7 +97,8 @@ public class HideonleafCatch extends Module {
             if (this.isEnabled() && this.autoDisabled.get()) {
                 if (client.player != null) {
                     client.player.sendSystemMessage(Component.literal(
-                                    Prefix.PREFIX + "[HideonleafCatch] World Change! Disabled HideonleafCatch.")
+                                    Prefix.PREFIX + Lang.tr("msg.hideonleafcatch.world_change",
+                                            "[HideonleafCatch] World Change! Disabled HideonleafCatch."))
                             .withStyle(ChatFormatting.RED));
                 }
                 this.setEnabled(false);
@@ -109,7 +111,8 @@ public class HideonleafCatch extends Module {
         LocalPlayer player = this.mc().player;
         if (player != null) {
             player.sendSystemMessage(Component.literal(
-                            Prefix.PREFIX + "[HideonleafCatch] Enabled.")
+                            Prefix.PREFIX + Lang.tr("msg.hideonleafcatch.enabled",
+                                    "[HideonleafCatch] Enabled."))
                     .withStyle(ChatFormatting.GREEN));
         }
     }
@@ -119,7 +122,8 @@ public class HideonleafCatch extends Module {
         LocalPlayer player = this.mc().player;
         if (player != null) {
             player.sendSystemMessage(Component.literal(
-                            Prefix.PREFIX + "[HideonleafCatch] Disabled.")
+                            Prefix.PREFIX + Lang.tr("msg.hideonleafcatch.disabled",
+                                    "[HideonleafCatch] Disabled."))
                     .withStyle(ChatFormatting.RED));
         }
     }

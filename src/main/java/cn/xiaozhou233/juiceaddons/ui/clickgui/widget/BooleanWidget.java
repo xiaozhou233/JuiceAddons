@@ -40,7 +40,7 @@ public final class BooleanWidget implements SettingWidget {
         }
 
         Render2D.text(graphics, font,
-                GuiText.trim(font, this.setting.getName(), width - 44),
+                GuiText.trim(font, this.setting.getDisplayName(), width - 44),
                 x + ClickGuiTheme.SETTING_INDENT, y + 4, ClickGuiTheme.TEXT_DIM, false);
 
         int boxX = x + width - ClickGuiTheme.SETTING_INDENT - BOX;

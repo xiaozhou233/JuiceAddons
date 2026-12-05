@@ -189,8 +189,9 @@ public final class UpdateUtils {
             SystemToast.add(
                     minecraft.gui.toastManager(),
                     new SystemToast.SystemToastId(5000L),
-                    Component.literal("JuiceAddons Update"),
-                    Component.literal("Version " + update.latestVersion() + " is available")
+                    Component.literal(Lang.tr("msg.update.title", "JuiceAddons Update")),
+                    Component.literal(Lang.tr("msg.update.available", "Version {} is available",
+                            update.latestVersion()))
             );
         }
 
@@ -200,7 +201,8 @@ public final class UpdateUtils {
         }
 
         player.sendSystemMessage(Component.literal(
-                Prefix.PREFIX + "[Update] New version available: " + update.latestVersion()));
+                Prefix.PREFIX + Lang.tr("msg.update.chat", "[Update] New version available: {}",
+                        update.latestVersion())));
 
         String readme = update.versionReadme();
         if (readme != null && !readme.isBlank()) {

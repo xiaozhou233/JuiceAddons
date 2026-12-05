@@ -2,6 +2,7 @@ package cn.xiaozhou233.juiceaddons.ui.clickgui;
 
 import cn.xiaozhou233.juiceaddons.module.Module;
 import cn.xiaozhou233.juiceaddons.render.Render2D;
+import cn.xiaozhou233.juiceaddons.util.Lang;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.gui.Font;
@@ -11,15 +12,12 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.util.Util;
 import org.lwjgl.glfw.GLFW;
 
-import java.util.Locale;
-
 /**
  * Top bar text field. While focused, ESC removes focus (handled by the screen)
  * and every printable character is appended to the filter query.
  */
 @Environment(EnvType.CLIENT)
 public final class SearchBar {
-    private static final String PLACEHOLDER = "Search modules...";
     private static final int TEXT_PADDING = 7;
 
     private String query = "";
@@ -57,13 +55,12 @@ public final class SearchBar {
     }
 
     public boolean matches(Module module) {
-        String filter = this.query.trim().toLowerCase(Locale.ROOT);
+        String filter = this.query.trim();
         if (filter.isEmpty()) {
             return true;
         }
 
-        return module.getName().toLowerCase(Locale.ROOT).contains(filter)
-                || module.getCategory().getDisplayName().toLowerCase(Locale.ROOT).contains(filter);
+        return module.matchesSearch(filter);
     }
 
     public void render(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY) {
@@ -82,7 +79,8 @@ public final class SearchBar {
         int textWidth = ClickGuiTheme.SEARCH_WIDTH - TEXT_PADDING * 2 - 2;
 
         if (this.query.isEmpty()) {
-            Render2D.text(graphics, font, PLACEHOLDER, textX, textY, ClickGuiTheme.TEXT_MUTED, false);
+            Render2D.text(graphics, font, Lang.tr("gui.search.placeholder", "Search modules..."),
+                    textX, textY, ClickGuiTheme.TEXT_MUTED, false);
         } else {
             String visible = GuiText.tail(font, this.query, textWidth);
             Render2D.text(graphics, font, visible, textX, textY, ClickGuiTheme.TEXT, false);

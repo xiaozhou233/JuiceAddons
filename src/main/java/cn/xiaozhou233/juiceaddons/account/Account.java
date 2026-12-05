@@ -1,5 +1,6 @@
 package cn.xiaozhou233.juiceaddons.account;
 
+import cn.xiaozhou233.juiceaddons.util.Lang;
 import com.google.gson.JsonObject;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
@@ -20,9 +21,9 @@ import java.util.UUID;
 @Environment(EnvType.CLIENT)
 public final class Account {
     public enum Type {
-        OFFLINE("离线"),
-        ONLINE("微软登录"),
-        MANUAL_ONLINE("手动在线");
+        OFFLINE("Offline"),
+        ONLINE("Microsoft"),
+        MANUAL_ONLINE("Manual Online");
 
         private final String displayName;
 
@@ -31,7 +32,11 @@ public final class Account {
         }
 
         public String getDisplayName() {
-            return this.displayName;
+            return switch (this) {
+                case OFFLINE -> Lang.tr("accounts.type.offline", this.displayName);
+                case ONLINE -> Lang.tr("accounts.type.online", this.displayName);
+                case MANUAL_ONLINE -> Lang.tr("accounts.type.manual", this.displayName);
+            };
         }
     }
 
@@ -88,7 +93,7 @@ public final class Account {
 
     public String shortUuid() {
         if (!hasText(this.uuid)) {
-            return "离线 UUID";
+            return Lang.tr("accounts.offline_uuid", "Offline UUID");
         }
 
         String value = this.uuid.trim();

@@ -77,7 +77,7 @@ public final class NumberWidget implements SettingWidget {
         }
 
         Render2D.text(graphics, font,
-                GuiText.trim(font, this.setting.getName(), width - BOX_WIDTH - BOX_MARGIN * 2 - 8),
+                GuiText.trim(font, this.setting.getDisplayName(), width - BOX_WIDTH - BOX_MARGIN * 2 - 8),
                 x + BOX_MARGIN, y + 4, ClickGuiTheme.TEXT_DIM, false);
 
         int boxX = x + width - BOX_MARGIN - BOX_WIDTH;

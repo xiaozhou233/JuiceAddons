@@ -4,6 +4,7 @@ package cn.xiaozhou233.juiceaddons.ui.hud;
 import cn.xiaozhou233.juiceaddons.JuiceAddons;
 import cn.xiaozhou233.juiceaddons.config.GuiConfig;
 import cn.xiaozhou233.juiceaddons.config.JuiceConfig;
+import cn.xiaozhou233.juiceaddons.util.Lang;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.minecraft.client.DeltaTracker;
@@ -79,8 +80,8 @@ public class DynamicIsland implements HudElement {
         int ping = getPing();
 
         String pingText = ping < 0
-                ? "Ping --"
-                : "Ping " + ping;
+                ? Lang.tr("hud.ping.unknown", "Ping --")
+                : Lang.tr("hud.ping", "Ping {}", ping);
 
         GuiConfig.HudPosition position =
                 JuiceConfig.get().gui.dynamicIsland;
@@ -96,7 +97,7 @@ public class DynamicIsland implements HudElement {
                 mc.font,
                 x,
                 position.y,
-                "JuiceAddons | " + pingText
+                Lang.tr("hud.island", "JuiceAddons | {}", pingText)
         );
     }
 }

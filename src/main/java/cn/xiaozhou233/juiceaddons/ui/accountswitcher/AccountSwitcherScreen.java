@@ -4,6 +4,7 @@ import cn.xiaozhou233.juiceaddons.account.Account;
 import cn.xiaozhou233.juiceaddons.account.AccountManager;
 import cn.xiaozhou233.juiceaddons.account.MicrosoftAuthService;
 import cn.xiaozhou233.juiceaddons.ui.clickgui.GuiText;
+import cn.xiaozhou233.juiceaddons.util.Lang;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
@@ -57,7 +58,7 @@ public class AccountSwitcherScreen extends Screen {
     }
 
     public AccountSwitcherScreen(Screen parent) {
-        super(Component.literal("账号列表"));
+        super(Component.literal(Lang.tr("accounts.title", "Accounts")));
         this.parent = parent;
     }
 
@@ -67,32 +68,32 @@ public class AccountSwitcherScreen extends Screen {
         this.addRenderableWidget(this.list);
 
         this.addButton = this.addRenderableWidget(Button.builder(
-                Component.literal("添加"),
+                Component.literal(Lang.tr("accounts.add", "Add")),
                 button -> this.openEditor(null)
         ).bounds(0, 0, 80, BUTTON_HEIGHT).build());
 
         this.loginButton = this.addRenderableWidget(Button.builder(
-                Component.literal("微软登录"),
+                Component.literal(Lang.tr("accounts.microsoft_login", "Microsoft")),
                 button -> this.openMicrosoftLogin()
         ).bounds(0, 0, 80, BUTTON_HEIGHT).build());
 
         this.editButton = this.addRenderableWidget(Button.builder(
-                Component.literal("编辑"),
+                Component.literal(Lang.tr("accounts.edit", "Edit")),
                 button -> this.editSelected()
         ).bounds(0, 0, 80, BUTTON_HEIGHT).build());
 
         this.deleteButton = this.addRenderableWidget(Button.builder(
-                Component.literal("删除"),
+                Component.literal(Lang.tr("accounts.delete", "Delete")),
                 button -> this.deleteSelected()
         ).bounds(0, 0, 80, BUTTON_HEIGHT).build());
 
         this.useButton = this.addRenderableWidget(Button.builder(
-                Component.literal("使用"),
+                Component.literal(Lang.tr("accounts.use", "Use")),
                 button -> this.useSelected()
         ).bounds(0, 0, 80, BUTTON_HEIGHT).build());
 
         this.doneButton = this.addRenderableWidget(Button.builder(
-                Component.literal("完成"),
+                Component.literal(Lang.tr("accounts.done", "Done")),
                 button -> this.onClose()
         ).bounds(0, 0, 80, BUTTON_HEIGHT).build());
 
@@ -220,7 +221,7 @@ public class AccountSwitcherScreen extends Screen {
 
     void handleLoginSuccess(Account account) {
         this.pendingSelection = account;
-        this.status = "已保存微软账号：" + account.name;
+        this.status = Lang.tr("accounts.saved_microsoft", "Saved Microsoft account: {}", account.name);
     }
 
     private void openEditor(Account account) {
@@ -250,8 +251,9 @@ public class AccountSwitcherScreen extends Screen {
                 }
             }
             this.minecraft.gui.setScreen(this);
-        }, Component.literal("删除账号"),
-                Component.literal("确定要删除「" + account.name + "」吗？此操作无法撤销。")));
+        }, Component.literal(Lang.tr("accounts.delete_title", "Delete Account")),
+                Component.literal(Lang.tr("accounts.delete_confirm",
+                        "Are you sure you want to delete \"{}\"? This cannot be undone.", account.name))));
     }
 
     private void useSelected() {
@@ -267,17 +269,19 @@ public class AccountSwitcherScreen extends Screen {
         }
 
         if (!account.isUsable()) {
-            AccountManager.notify("无法使用该账号",
+            AccountManager.notify(Lang.tr("accounts.cannot_use", "This account cannot be used"),
                     account.type == Account.Type.ONLINE
-                            ? "微软登录数据不完整，请重新登录"
-                            : "手动在线账号需要填写 Access Token");
+                            ? Lang.tr("accounts.microsoft_data_incomplete",
+                                    "Microsoft login data is incomplete. Please log in again.")
+                            : Lang.tr("accounts.manual_token_required",
+                                    "Manual online accounts require an Access Token"));
             return;
         }
 
         this.busy = true;
         this.status = account.type == Account.Type.ONLINE
-                ? "正在验证微软账号…"
-                : "正在切换账号…";
+                ? Lang.tr("accounts.verifying", "Verifying Microsoft account...")
+                : Lang.tr("accounts.switching", "Switching account...");
         this.updateButtons();
 
         AccountManager.useAsync(account).whenComplete((success, throwable) -> {
@@ -289,13 +293,15 @@ public class AccountSwitcherScreen extends Screen {
             minecraft.execute(() -> {
                 this.busy = false;
                 if (throwable != null) {
-                    this.status = "切换失败：" + MicrosoftAuthService.describe(throwable);
+                    this.status = Lang.tr("accounts.switch_failed", "Switch failed: {}",
+                            MicrosoftAuthService.describe(throwable));
                 } else if (Boolean.TRUE.equals(success)) {
                     this.pendingSelection = account;
-                    this.status = "已切换账号，重新进入服务器后生效";
+                    this.status = Lang.tr("accounts.switched",
+                            "Account switched. Rejoin the server to apply.");
                     this.reloadList();
                 } else {
-                    this.status = "无法使用该账号";
+                    this.status = Lang.tr("accounts.cannot_use", "This account cannot be used");
                 }
                 this.updateButtons();
             });
@@ -305,8 +311,12 @@ public class AccountSwitcherScreen extends Screen {
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
         graphics.centeredText(this.font, this.title, this.width / 2, 12, 0xFFFFFFFF);
-        String hint = this.status.isEmpty() ? "单击选择 · 双击使用" : this.status;
-        int hintColor = this.busy || this.status.startsWith("切换失败") || this.status.startsWith("无法")
+        String hint = this.status.isEmpty()
+                ? Lang.tr("accounts.hint", "Click to select · Double-click to use")
+                : this.status;
+        int hintColor = this.busy
+                || this.status.startsWith("切换失败") || this.status.startsWith("无法")
+                || this.status.startsWith("Switch failed") || this.status.startsWith("This account cannot")
                 ? 0xFFFFAA00
                 : 0xFFA0A0A0;
         graphics.centeredText(this.font,
@@ -316,10 +326,11 @@ public class AccountSwitcherScreen extends Screen {
         super.extractRenderState(graphics, mouseX, mouseY, a);
 
         if (this.accounts.isEmpty()) {
-            graphics.centeredText(this.font, Component.literal("还没有账号"),
+            graphics.centeredText(this.font, Component.literal(Lang.tr("accounts.empty", "No accounts yet")),
                     this.width / 2, this.height / 2 - 10, 0xFFAAAAAA);
             graphics.centeredText(this.font, Component.literal(GuiText.trim(this.font,
-                            "点击「添加」创建离线/手动账号，或点击「微软登录」使用正版账号",
+                            Lang.tr("accounts.empty_hint",
+                                    "Click \"Add\" to create an offline/manual account, or \"Microsoft Login\" to use a premium account"),
                             Math.max(80, this.width - 40))),
                     this.width / 2, this.height / 2 + 4, 0xFF888888);
         }
@@ -394,19 +405,24 @@ public class AccountSwitcherScreen extends Screen {
                 }
 
                 String detail = switch (this.account.type) {
-                    case OFFLINE -> "离线账号 · " + this.account.shortUuid();
+                    case OFFLINE -> Lang.tr("accounts.offline_row", "Offline account · {}",
+                            this.account.shortUuid());
                     case ONLINE -> this.account.hasOnlineAuth()
-                            ? "微软正版账号 · " + this.account.shortUuid()
-                            : "登录数据缺失，请重新登录";
+                            ? Lang.tr("accounts.microsoft_row", "Microsoft account · {}",
+                            this.account.shortUuid())
+                            : Lang.tr("accounts.login_missing",
+                            "Login data missing. Please log in again.");
                     case MANUAL_ONLINE -> this.account.shortUuid()
-                            + (this.account.hasToken() ? " · Token 已填写" : " · 缺少 Token");
+                            + (this.account.hasToken()
+                            ? " · " + Lang.tr("accounts.token_set", "Token set")
+                            : " · " + Lang.tr("accounts.token_missing", "Token missing"));
                 };
                 graphics.text(font, GuiText.trim(font, detail, Math.max(20, width - 20)),
                         x + 4, y + 16,
                         this.account.isUsable() ? 0xFF9A9A9A : 0xFFE06A6A, false);
 
                 if (AccountManager.isCurrent(this.account)) {
-                    String current = "当前";
+                    String current = Lang.tr("accounts.current", "Current");
                     graphics.text(font, current, right - font.width(current) - 8, y + 10,
                             0xFF55FF55, false);
                 }
@@ -423,8 +439,8 @@ public class AccountSwitcherScreen extends Screen {
 
             @Override
             public Component getNarration() {
-                return Component.literal(this.account.name + "，"
-                        + this.account.type.getDisplayName());
+                return Component.literal(Lang.tr("accounts.narration", "{}, {}",
+                        this.account.name, this.account.type.getDisplayName()));
             }
         }
     }
@@ -448,7 +464,9 @@ public class AccountSwitcherScreen extends Screen {
         private Component error = Component.empty();
 
         private AccountEditScreen(AccountSwitcherScreen parent, int editIndex, Account account) {
-            super(Component.literal(editIndex < 0 ? "添加账号" : "编辑账号"));
+            super(Component.literal(editIndex < 0
+                    ? Lang.tr("accounts.add_title", "Add Account")
+                    : Lang.tr("accounts.edit_title", "Edit Account")));
             this.parent = parent;
             this.editIndex = editIndex;
             this.original = account;
@@ -464,7 +482,8 @@ public class AccountSwitcherScreen extends Screen {
                             (Account.Type value) -> Component.literal(value.getDisplayName()),
                             this.type)
                     .withValues(Account.Type.values())
-                    .create(x, 40, columnWidth, BUTTON_HEIGHT, Component.literal("账号类型"),
+                    .create(x, 40, columnWidth, BUTTON_HEIGHT,
+                            Component.literal(Lang.tr("accounts.type", "Account Type")),
                             (button, value) -> {
                                 this.type = value;
                                 this.error = Component.empty();
@@ -474,35 +493,37 @@ public class AccountSwitcherScreen extends Screen {
             this.addRenderableWidget(this.typeButton);
 
             this.nameField = new EditBox(this.font, x, 74, columnWidth, BUTTON_HEIGHT,
-                    Component.literal("名称"));
+                    Component.literal(Lang.tr("accounts.name", "Name")));
             this.nameField.setMaxLength(64);
-            this.nameField.setHint(Component.literal("输入账号名称"));
+            this.nameField.setHint(Component.literal(Lang.tr("accounts.name_hint", "Enter account name")));
             this.addRenderableWidget(this.nameField);
 
             this.uuidField = new EditBox(this.font, x, 112, columnWidth, BUTTON_HEIGHT,
                     Component.literal("UUID"));
             this.uuidField.setMaxLength(36);
-            this.uuidField.setHint(Component.literal("留空自动生成离线 UUID"));
+            this.uuidField.setHint(Component.literal(Lang.tr("accounts.uuid_hint",
+                    "Leave blank to generate an offline UUID")));
             this.addRenderableWidget(this.uuidField);
 
             this.tokenField = new EditBox(this.font, x, 150, columnWidth, BUTTON_HEIGHT,
                     Component.literal("Access Token"));
             this.tokenField.setMaxLength(4096);
-            this.tokenField.setHint(Component.literal("粘贴 Access Token"));
+            this.tokenField.setHint(Component.literal(Lang.tr("accounts.token_hint",
+                    "Paste Access Token")));
             this.addRenderableWidget(this.tokenField);
 
             this.onlineLoginButton = this.addRenderableWidget(Button.builder(
-                    Component.literal("登录 Microsoft 账号"),
+                    Component.literal(Lang.tr("accounts.login_microsoft", "Log in with Microsoft")),
                     button -> this.openMicrosoftLogin()
             ).bounds(0, 0, columnWidth, BUTTON_HEIGHT).build());
 
             this.saveButton = this.addRenderableWidget(Button.builder(
-                    Component.literal("保存"),
+                    Component.literal(Lang.tr("accounts.save", "Save")),
                     button -> this.save()
             ).bounds(0, 0, 100, BUTTON_HEIGHT).build());
 
             this.cancelButton = this.addRenderableWidget(Button.builder(
-                    Component.literal("取消"),
+                    Component.literal(Lang.tr("accounts.cancel", "Cancel")),
                     button -> this.onClose()
             ).bounds(0, 0, 100, BUTTON_HEIGHT).build());
 
@@ -608,7 +629,7 @@ public class AccountSwitcherScreen extends Screen {
         private void save() {
             String name = this.nameField.getValue().trim();
             if (name.isEmpty()) {
-                this.error = Component.literal("请输入账号名称");
+                this.error = Component.literal(Lang.tr("accounts.error_name", "Please enter an account name"));
                 this.setFocused(this.nameField);
                 return;
             }
@@ -620,7 +641,8 @@ public class AccountSwitcherScreen extends Screen {
             } else if (this.type == Account.Type.MANUAL_ONLINE) {
                 token = this.tokenField.getValue().trim();
                 if (token.isEmpty()) {
-                    this.error = Component.literal("手动在线账号需要 Access Token");
+                    this.error = Component.literal(Lang.tr("accounts.manual_token_required",
+                            "Manual online accounts require an Access Token"));
                     this.setFocused(this.tokenField);
                     return;
                 }
@@ -628,7 +650,7 @@ public class AccountSwitcherScreen extends Screen {
                 String input = this.uuidField.getValue().trim();
                 uuid = Account.normalizeUuid(input);
                 if (uuid == null && !input.isEmpty()) {
-                    this.error = Component.literal("UUID 格式不正确");
+                    this.error = Component.literal(Lang.tr("accounts.error_uuid", "Invalid UUID format"));
                     this.setFocused(this.uuidField);
                     return;
                 }
@@ -636,7 +658,8 @@ public class AccountSwitcherScreen extends Screen {
                     uuid = Account.offlineUuidString(name);
                 }
             } else {
-                this.error = Component.literal("请先点击「登录 Microsoft 账号」");
+                this.error = Component.literal(Lang.tr("accounts.error_need_login",
+                        "Please click \"Log in with Microsoft\" first"));
                 return;
             }
 
@@ -666,21 +689,26 @@ public class AccountSwitcherScreen extends Screen {
             graphics.centeredText(this.font, this.title, this.width / 2, 20, 0xFFFFFFFF);
 
             if (this.type != Account.Type.ONLINE) {
-                graphics.text(this.font, Component.literal("名称"), x, 62, 0xFFAAAAAA, false);
+                graphics.text(this.font, Component.literal(Lang.tr("accounts.name", "Name")),
+                        x, 62, 0xFFAAAAAA, false);
             }
 
             if (this.type == Account.Type.MANUAL_ONLINE) {
                 graphics.text(this.font, Component.literal("UUID"), x, 100, 0xFFAAAAAA, false);
                 graphics.text(this.font, Component.literal("Access Token"), x, 138, 0xFFAAAAAA, false);
             } else if (this.type == Account.Type.OFFLINE) {
-                graphics.text(this.font, Component.literal("UUID 会根据名称自动生成离线 UUID"),
+                graphics.text(this.font, Component.literal(Lang.tr("accounts.offline_uuid_hint",
+                                "Offline UUID will be generated from the name")),
                         x, 100, 0xFF888888, false);
             } else {
-                graphics.centeredText(this.font, Component.literal("使用 Microsoft 账号登录"),
+                graphics.centeredText(this.font, Component.literal(Lang.tr("accounts.login_intro",
+                                "Log in with a Microsoft account")),
                         this.width / 2, 104, 0xFFFFFFFF);
-                graphics.centeredText(this.font, Component.literal("登录后会自动获取名称、UUID 与正版会话数据"),
+                graphics.centeredText(this.font, Component.literal(Lang.tr("accounts.login_intro2",
+                                "Name, UUID and premium session data will be fetched automatically")),
                         this.width / 2, 120, 0xFF888888);
-                graphics.centeredText(this.font, Component.literal("可随时在账号列表中使用或重新登录"),
+                graphics.centeredText(this.font, Component.literal(Lang.tr("accounts.login_intro3",
+                                "You can use or re-login from the account list at any time")),
                         this.width / 2, 134, 0xFF888888);
             }
 

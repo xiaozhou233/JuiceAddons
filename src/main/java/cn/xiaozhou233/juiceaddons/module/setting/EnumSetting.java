@@ -1,5 +1,6 @@
 package cn.xiaozhou233.juiceaddons.module.setting;
 
+import cn.xiaozhou233.juiceaddons.util.Lang;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 
@@ -31,7 +32,8 @@ public final class EnumSetting<E extends Enum<E>> extends Setting<E> {
         if (current == null) {
             return "?";
         }
-        return current instanceof EnumDisplayName named ? named.displayName() : current.name();
+        String english = current instanceof EnumDisplayName named ? named.displayName() : current.name();
+        return Lang.enumName(current, english);
     }
 
     @Override

@@ -15,6 +15,12 @@ import java.util.Map;
  */
 @Environment(EnvType.CLIENT)
 public final class GuiConfig {
+    /**
+     * Explicit UI language code ({@code zh_cn} / {@code en_us}). {@code null}
+     * means "use the default language" (English).
+     */
+    public String language;
+
     /** Panel top-left position per category name. */
     public Map<String, PanelPosition> panels = new LinkedHashMap<>();
 

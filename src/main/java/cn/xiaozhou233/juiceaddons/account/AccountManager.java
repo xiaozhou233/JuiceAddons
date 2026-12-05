@@ -2,6 +2,7 @@ package cn.xiaozhou233.juiceaddons.account;
 
 import cn.xiaozhou233.juiceaddons.JuiceAddons;
 import cn.xiaozhou233.juiceaddons.mixin.MinecraftAccessor;
+import cn.xiaozhou233.juiceaddons.util.Lang;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
@@ -175,7 +176,8 @@ public final class AccountManager {
 
         store.lastUsed = account.profileId().toString();
         save();
-        notify("账号切换", "已切换到 " + account.name + "，重新进入服务器后生效");
+        notify(Lang.tr("accounts.notify_title", "Account Switch"),
+                Lang.tr("accounts.notify_switched", "Switched to {}. Rejoin the server to apply.", account.name));
         return true;
     }
 
@@ -217,7 +219,8 @@ public final class AccountManager {
                         store.lastUsed = account.profileId().toString();
                         save();
                     }
-                    notify("账号切换", "已切换到 " + account.name + "，重新进入服务器后生效");
+                    notify(Lang.tr("accounts.notify_title", "Account Switch"),
+                Lang.tr("accounts.notify_switched", "Switched to {}. Rejoin the server to apply.", account.name));
                     result.complete(true);
                 } catch (Throwable throwable) {
                     result.completeExceptionally(throwable);

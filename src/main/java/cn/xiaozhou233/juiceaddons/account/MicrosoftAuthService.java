@@ -3,6 +3,7 @@ package cn.xiaozhou233.juiceaddons.account;
 import com.google.gson.JsonObject;
 import com.mojang.authlib.GameProfile;
 import com.mojang.authlib.yggdrasil.ProfileResult;
+import cn.xiaozhou233.juiceaddons.util.Lang;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.lenni0451.commons.httpclient.HttpClient;
@@ -76,7 +77,8 @@ public final class MicrosoftAuthService {
     public static CompletableFuture<PreparedAccount> prepare(Account account) {
         return CompletableFuture.supplyAsync(() -> {
             if (account == null || account.authData == null) {
-                throw new IllegalStateException("账号缺少微软登录数据，请重新登录");
+                throw new IllegalStateException(Lang.tr("msauth.missing_data",
+                        "Account is missing Microsoft login data. Please log in again."));
             }
 
             try {
@@ -102,35 +104,37 @@ public final class MicrosoftAuthService {
         }, EXECUTOR);
     }
 
-    /** Turns an exception from the login/refresh flow into a short Chinese message. */
+    /** Turns an exception from the login/refresh flow into a short localized message. */
     public static String describe(Throwable throwable) {
         Throwable cause = unwrap(throwable);
 
         if (cause instanceof MinecraftProfileNotFoundException) {
-            return "该 Microsoft 账号没有 Minecraft Java 版档案";
+            return Lang.tr("msauth.no_java_profile",
+                    "This Microsoft account has no Minecraft Java profile.");
         }
         if (cause instanceof TimeoutException) {
-            return "登录超时，请重试";
+            return Lang.tr("msauth.timeout", "Login timed out. Please retry.");
         }
         if (cause instanceof MsaRequestException msa) {
             String error = msa.getError();
             if ("authorization_declined".equals(error)) {
-                return "登录已被取消";
+                return Lang.tr("msauth.cancelled", "Login was cancelled.");
             }
             if ("expired_token".equals(error) || "bad_verification_code".equals(error)) {
-                return "登录代码已过期，请重试";
+                return Lang.tr("msauth.code_expired", "The login code expired. Please retry.");
             }
             return hasText(msa.getErrorMessage())
                     ? msa.getErrorMessage()
-                    : "Microsoft 登录失败：" + (hasText(error) ? error : "未知错误");
+                    : Lang.tr("msauth.failed", "Microsoft login failed: {}",
+                    hasText(error) ? error : Lang.tr("msauth.unknown", "Unknown error"));
         }
         if (cause instanceof ApiHttpRequestException api) {
             return hasText(api.getErrorMessage())
                     ? api.getErrorMessage()
-                    : "登录服务请求失败：" + api.getError();
+                    : Lang.tr("msauth.request_failed", "Login service request failed: {}", api.getError());
         }
         if (cause instanceof IOException) {
-            return "网络请求失败：" + safeMessage(cause);
+            return Lang.tr("msauth.network_failed", "Network request failed: {}", safeMessage(cause));
         }
         return safeMessage(cause);
     }

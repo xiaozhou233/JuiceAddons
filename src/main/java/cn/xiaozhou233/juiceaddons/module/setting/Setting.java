@@ -1,6 +1,7 @@
 package cn.xiaozhou233.juiceaddons.module.setting;
 
 import cn.xiaozhou233.juiceaddons.config.JuiceConfig;
+import cn.xiaozhou233.juiceaddons.util.Lang;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 
@@ -35,12 +36,24 @@ public abstract class Setting<T> {
         return this.name;
     }
 
+    public String getDisplayName() {
+        return Lang.settingName(this.owner, this.id, this.name);
+    }
+
     public String getDescription() {
         return this.description;
     }
 
+    public String getDisplayDescription() {
+        return Lang.settingDescription(this.owner, this.id, this.description);
+    }
+
     public String getGroup() {
         return this.group;
+    }
+
+    public String getDisplayGroup() {
+        return Lang.group(this.group);
     }
 
     public T getDefault() {

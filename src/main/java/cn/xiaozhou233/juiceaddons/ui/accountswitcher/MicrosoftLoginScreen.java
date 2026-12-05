@@ -5,6 +5,7 @@ import cn.xiaozhou233.juiceaddons.account.AccountManager;
 import cn.xiaozhou233.juiceaddons.account.MicrosoftAuthService;
 import cn.xiaozhou233.juiceaddons.render.Render2D;
 import cn.xiaozhou233.juiceaddons.ui.clickgui.GuiText;
+import cn.xiaozhou233.juiceaddons.util.Lang;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
@@ -30,7 +31,7 @@ public final class MicrosoftLoginScreen extends Screen {
 
     private MicrosoftAuthService.LoginSession session;
     private MsaDeviceCode deviceCode;
-    private String status = "正在获取登录代码…";
+    private String status = Lang.tr("mslogin.requesting", "Requesting login code...");
     private String error;
     private boolean openedBrowser;
     private boolean finished;
@@ -42,29 +43,29 @@ public final class MicrosoftLoginScreen extends Screen {
     private Button closeButton;
 
     public MicrosoftLoginScreen(AccountSwitcherScreen parent) {
-        super(Component.literal("微软登录"));
+        super(Component.literal(Lang.tr("mslogin.title", "Microsoft Login")));
         this.parent = parent;
     }
 
     @Override
     protected void init() {
         this.openButton = this.addRenderableWidget(Button.builder(
-                Component.literal("打开浏览器"),
+                Component.literal(Lang.tr("mslogin.open_browser", "Open Browser")),
                 button -> this.openBrowser()
         ).bounds(0, 0, 100, BUTTON_HEIGHT).build());
 
         this.copyButton = this.addRenderableWidget(Button.builder(
-                Component.literal("复制代码"),
+                Component.literal(Lang.tr("mslogin.copy_code", "Copy Code")),
                 button -> this.copyCode()
         ).bounds(0, 0, 100, BUTTON_HEIGHT).build());
 
         this.retryButton = this.addRenderableWidget(Button.builder(
-                Component.literal("重试"),
+                Component.literal(Lang.tr("mslogin.retry", "Retry")),
                 button -> this.startLogin()
         ).bounds(0, 0, 100, BUTTON_HEIGHT).build());
 
         this.closeButton = this.addRenderableWidget(Button.builder(
-                Component.literal("取消"),
+                Component.literal(Lang.tr("mslogin.cancel", "Cancel")),
                 button -> this.onClose()
         ).bounds(0, 0, 100, BUTTON_HEIGHT).build());
 
@@ -82,7 +83,7 @@ public final class MicrosoftLoginScreen extends Screen {
         this.error = null;
         this.openedBrowser = false;
         this.finished = false;
-        this.status = "正在获取登录代码…";
+        this.status = Lang.tr("mslogin.requesting", "Requesting login code...");
         this.updateButtons();
 
         MicrosoftAuthService.LoginSession login = MicrosoftAuthService.login(code -> {
@@ -107,7 +108,8 @@ public final class MicrosoftLoginScreen extends Screen {
         }
 
         this.deviceCode = code;
-        this.status = "请在浏览器中完成 Microsoft 登录…";
+        this.status = Lang.tr("mslogin.waiting_browser",
+                "Please complete the Microsoft login in your browser...");
         this.updateButtons();
 
         if (!this.openedBrowser) {
@@ -128,15 +130,16 @@ public final class MicrosoftLoginScreen extends Screen {
 
             this.session = null;
             this.error = MicrosoftAuthService.describe(throwable);
-            this.status = "登录失败";
+            this.status = Lang.tr("mslogin.failed", "Login failed");
             this.updateButtons();
             return;
         }
 
         if (account == null) {
             this.session = null;
-            this.error = "登录没有返回账号信息，请重试";
-            this.status = "登录失败";
+            this.error = Lang.tr("mslogin.no_account",
+                    "Login returned no account information. Please retry.");
+            this.status = Lang.tr("mslogin.failed", "Login failed");
             this.updateButtons();
             return;
         }
@@ -144,7 +147,7 @@ public final class MicrosoftLoginScreen extends Screen {
         AccountManager.addOrUpdate(account);
         this.finished = true;
         this.session = null;
-        this.status = "登录成功：" + account.name;
+        this.status = Lang.tr("mslogin.success", "Login successful: {}", account.name);
         this.error = null;
         this.updateButtons();
 
@@ -166,7 +169,7 @@ public final class MicrosoftLoginScreen extends Screen {
         }
 
         this.minecraft.keyboardHandler.setClipboard(this.deviceCode.getUserCode());
-        this.status = "设备码已复制到剪贴板";
+        this.status = Lang.tr("mslogin.copied", "Device code copied to clipboard");
         this.updateButtons();
     }
 
@@ -216,7 +219,8 @@ public final class MicrosoftLoginScreen extends Screen {
         graphics.centeredText(this.font, Component.literal(this.status), this.width / 2, 44, color);
 
         if (this.deviceCode != null && this.error == null) {
-            graphics.centeredText(this.font, Component.literal("在浏览器中输入下面的代码"),
+            graphics.centeredText(this.font, Component.literal(Lang.tr("mslogin.enter_code",
+                            "Enter the code below in your browser")),
                     this.width / 2, 76, 0xFFAAAAAA);
 
             String code = this.deviceCode.getUserCode();
@@ -228,15 +232,18 @@ public final class MicrosoftLoginScreen extends Screen {
             String uri = GuiText.trim(this.font, this.deviceCode.getVerificationUri(),
                     Math.max(80, this.width - 40));
             graphics.centeredText(this.font, Component.literal(uri), this.width / 2, 126, 0xFF8C8C8C);
-            graphics.centeredText(this.font, Component.literal("浏览器已自动打开；若没有打开，请点击下方按钮"),
+            graphics.centeredText(this.font, Component.literal(Lang.tr("mslogin.browser_opened",
+                            "The browser was opened automatically; if not, click the button below")),
                     this.width / 2, 140, 0xFF8C8C8C);
-            graphics.centeredText(this.font, Component.literal("直接链接："),
+            graphics.centeredText(this.font, Component.literal(Lang.tr("mslogin.direct_link",
+                            "Direct link:")),
                     this.width / 2, 158, 0xFF6E6E6E);
             graphics.centeredText(this.font, Component.literal(GuiText.trim(this.font,
                             this.deviceCode.getDirectVerificationUri(), Math.max(80, this.width - 40))),
                     this.width / 2, 170, 0xFF6E6E6E);
         } else if (this.error == null) {
-            graphics.centeredText(this.font, Component.literal("正在向 Microsoft 申请登录代码…"),
+            graphics.centeredText(this.font, Component.literal(Lang.tr("mslogin.requesting_code",
+                            "Requesting a login code from Microsoft...")),
                     this.width / 2, 76, 0xFF8C8C8C);
         }
 
@@ -244,7 +251,8 @@ public final class MicrosoftLoginScreen extends Screen {
             graphics.centeredText(this.font,
                     Component.literal(GuiText.trim(this.font, this.error, Math.max(80, this.width - 40))),
                     this.width / 2, 84, 0xFFE06A6A);
-            graphics.centeredText(this.font, Component.literal("请点击「重试」重新获取登录代码"),
+            graphics.centeredText(this.font, Component.literal(Lang.tr("mslogin.retry_hint",
+                            "Click \"Retry\" to request a new login code")),
                     this.width / 2, 104, 0xFF8C8C8C);
         }
 

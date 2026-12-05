@@ -6,6 +6,7 @@ import cn.xiaozhou233.juiceaddons.module.Module;
 import cn.xiaozhou233.juiceaddons.module.ModuleCategory;
 import cn.xiaozhou233.juiceaddons.module.setting.BooleanSetting;
 import cn.xiaozhou233.juiceaddons.network.IrcClient;
+import cn.xiaozhou233.juiceaddons.util.Lang;
 import cn.xiaozhou233.juiceaddons.util.Prefix;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -79,7 +80,8 @@ public class IRC extends Module implements IrcClient.Listener {
             LocalPlayer player = minecraft.player;
             if (player != null) {
                 player.sendSystemMessage(Component.literal(
-                        Prefix.PREFIX + "[IRC] 已关闭消息提示。").withStyle(ChatFormatting.GRAY));
+                        Prefix.PREFIX + Lang.tr("msg.irc.hint_dismissed", "[IRC] Hint dismissed."))
+                        .withStyle(ChatFormatting.GRAY));
             }
         }
     }
@@ -122,7 +124,7 @@ public class IRC extends Module implements IrcClient.Listener {
         boolean wasConnected = IrcClient.isConnected();
         IrcClient.setEnabled(false);
         if (wasConnected && this.showConnection.get()) {
-            this.muted("Disconnected");
+            this.muted(Lang.tr("msg.irc.disconnected", "Disconnected"));
         }
     }
 
@@ -146,10 +148,11 @@ public class IRC extends Module implements IrcClient.Listener {
         this.nextConnectionStatusAt = now + CONNECTION_STATUS_INTERVAL_MS;
 
         String rank = blankToEmpty(welcome.rank());
-        String rankText = rank.isEmpty() ? "" : " (" + rank + ")";
+        String rankText = rank.isEmpty() ? "" : Lang.tr("msg.irc.rank", " ({})", rank);
         String channel = blankToEmpty(welcome.channel());
-        String channelText = channel.isEmpty() ? "" : " in " + channel;
-        this.info("Connected as " + blankToEmpty(welcome.username()) + rankText + channelText);
+        String channelText = channel.isEmpty() ? "" : Lang.tr("msg.irc.in_channel", " in {}", channel);
+        this.info(Lang.tr("msg.irc.connected", "Connected as {}", blankToEmpty(welcome.username()))
+                + rankText + channelText);
 
         String motd = welcome.motd();
         if (motd != null && !motd.isBlank()) {
@@ -180,7 +183,7 @@ public class IRC extends Module implements IrcClient.Listener {
             return;
         }
 
-        this.muted(userEventText(event, "joined"));
+        this.muted(userEventText(event, Lang.tr("msg.irc.joined", "joined")));
     }
 
     @Override
@@ -189,13 +192,13 @@ public class IRC extends Module implements IrcClient.Listener {
             return;
         }
 
-        this.muted(userEventText(event, "left"));
+        this.muted(userEventText(event, Lang.tr("msg.irc.left", "left")));
     }
 
     @Override
     public void onError(String code, String message) {
         if (this.isEnabled() && this.showErrors.get()) {
-            this.error("Error [" + code + "]: " + blankToEmpty(message));
+            this.error(Lang.tr("msg.irc.error", "Error [{}]: {}", code, blankToEmpty(message)));
         }
     }
 
@@ -207,7 +210,8 @@ public class IRC extends Module implements IrcClient.Listener {
 
         if (statusCode == 4001) {
             if (this.showErrors.get() || this.showConnection.get()) {
-                this.error("Session replaced by another connection. Toggle the IRC module to reconnect.");
+                this.error(Lang.tr("msg.irc.session_replaced",
+                        "Session replaced by another connection. Toggle the IRC module to reconnect."));
             }
             return;
         }
@@ -218,9 +222,9 @@ public class IRC extends Module implements IrcClient.Listener {
 
         this.connectionFailureReported = true;
         if (reconnecting) {
-            this.muted("Disconnected. Retrying in the background.");
+            this.muted(Lang.tr("msg.irc.retrying", "Disconnected. Retrying in the background."));
         } else {
-            this.muted("Disconnected.");
+            this.muted(Lang.tr("msg.irc.disconnected_period", "Disconnected."));
         }
     }
 
@@ -232,9 +236,9 @@ public class IRC extends Module implements IrcClient.Listener {
 
         this.connectionFailureReported = true;
         if (reconnecting) {
-            this.muted("Unable to connect. Retrying in the background.");
+            this.muted(Lang.tr("msg.irc.connect_failed_retrying", "Unable to connect. Retrying in the background."));
         } else {
-            this.muted("Unable to connect.");
+            this.muted(Lang.tr("msg.irc.connect_failed", "Unable to connect."));
         }
     }
 
@@ -249,13 +253,16 @@ public class IRC extends Module implements IrcClient.Listener {
         }
         this.nextSendHintAt = now + SEND_HINT_INTERVAL_MS;
 
-        Component button = Component.literal("[知道了，不再提示]").withStyle(style -> style
+        Component button = Component.literal(Lang.tr("msg.irc.hint_dismiss", "[Got it, don't show again]"))
+                .withStyle(style -> style
                 .withColor(ChatFormatting.GREEN)
                 .withUnderlined(true)
                 .withClickEvent(new ClickEvent.Custom(HINT_DISMISS_ID, Optional.empty()))
-                .withHoverEvent(new HoverEvent.ShowText(Component.literal("不再显示此提示"))));
+                .withHoverEvent(new HoverEvent.ShowText(
+                        Component.literal(Lang.tr("msg.irc.hint_dismiss_hover", "Don't show this hint again")))));
 
-        this.send(Component.literal(Prefix.PREFIX + "[IRC] 使用 /jac <消息> 来发送消息 ")
+        this.send(Component.literal(Prefix.PREFIX + Lang.tr("msg.irc.send_hint",
+                        "[IRC] Use /jac <message> to send a message "))
                 .append(button));
     }
 

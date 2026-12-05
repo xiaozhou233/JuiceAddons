@@ -5,6 +5,7 @@ import cn.xiaozhou233.juiceaddons.module.modules.misc.IRC;
 import cn.xiaozhou233.juiceaddons.network.IrcClient;
 import cn.xiaozhou233.juiceaddons.ui.accountswitcher.AccountSwitcherScreen;
 import cn.xiaozhou233.juiceaddons.ui.clickgui.ClickGUIScreen;
+import cn.xiaozhou233.juiceaddons.util.Lang;
 import cn.xiaozhou233.juiceaddons.util.Prefix;
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.arguments.StringArgumentType;
@@ -59,7 +60,8 @@ public class CommandManager {
     }
 
     private static int ircUsage(CommandContext<FabricClientCommandSource> context) {
-        context.getSource().sendFeedback(Component.literal(Prefix.PREFIX + "[IRC] Usage: /jac <message>"));
+        context.getSource().sendFeedback(Component.literal(Prefix.PREFIX
+                + Lang.tr("msg.command.irc_usage", "[IRC] Usage: /jac <message>")));
         return Command.SINGLE_SUCCESS;
     }
 
@@ -72,17 +74,20 @@ public class CommandManager {
                 return Command.SINGLE_SUCCESS;
             }
             case QUEUED -> context.getSource().sendFeedback(Component.literal(
-                    Prefix.PREFIX + "[IRC] Message queued."));
+                    Prefix.PREFIX + Lang.tr("msg.command.irc_queued", "[IRC] Message queued.")));
             case DISABLED -> context.getSource().sendError(Component.literal(
-                    Prefix.PREFIX + "[IRC] Enable the IRC module first."));
+                    Prefix.PREFIX + Lang.tr("msg.command.irc_disabled", "[IRC] Enable the IRC module first.")));
             case RECONNECT_REQUIRED -> context.getSource().sendError(Component.literal(
-                    Prefix.PREFIX + "[IRC] Session replaced by another connection. Toggle the module to reconnect."));
+                    Prefix.PREFIX + Lang.tr("msg.command.irc_session_replaced",
+                            "[IRC] Session replaced by another connection. Toggle the module to reconnect.")));
             case INVALID_MESSAGE -> context.getSource().sendError(Component.literal(
-                    Prefix.PREFIX + "[IRC] Message cannot be empty."));
+                    Prefix.PREFIX + Lang.tr("msg.command.irc_empty", "[IRC] Message cannot be empty.")));
             case TOO_LONG -> context.getSource().sendError(Component.literal(
-                    Prefix.PREFIX + "[IRC] Message is too long (max 256 characters)."));
+                    Prefix.PREFIX + Lang.tr("msg.command.irc_too_long",
+                            "[IRC] Message is too long (max 256 characters).")));
             case QUEUE_FULL -> context.getSource().sendError(Component.literal(
-                    Prefix.PREFIX + "[IRC] The message queue is full. Try again after connecting."));
+                    Prefix.PREFIX + Lang.tr("msg.command.irc_queue_full",
+                            "[IRC] The message queue is full. Try again after connecting.")));
         }
 
         return result == IrcClient.SendResult.QUEUED ? Command.SINGLE_SUCCESS : 0;

@@ -9,6 +9,7 @@ import cn.xiaozhou233.juiceaddons.render.Render2D;
 import cn.xiaozhou233.juiceaddons.ui.accountswitcher.AccountSwitcherScreen;
 import cn.xiaozhou233.juiceaddons.ui.clickgui.widget.SettingWidget;
 import cn.xiaozhou233.juiceaddons.ui.hud.HudRender;
+import cn.xiaozhou233.juiceaddons.util.Lang;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.ChatFormatting;
@@ -36,7 +37,7 @@ public class ClickGUIScreen extends Screen {
     private static final int TOP_OFFSET = 34;
     private static final int MODE_BUTTON_HEIGHT = 18;
     private static final int EDGE = 8;
-    private static final String ACCOUNTS_LABEL = "Accounts";
+    private static final String BRAND = "JuiceAddons";
 
     private final Screen parent;
     private final List<CategoryPanel> panels = new ArrayList<>();
@@ -52,7 +53,7 @@ public class ClickGUIScreen extends Screen {
     }
 
     public ClickGUIScreen(Screen parent) {
-        super(Component.literal("ClickGUI"));
+        super(Component.literal(Lang.tr("gui.title", "ClickGUI")));
         this.parent = parent;
     }
 
@@ -166,13 +167,16 @@ public class ClickGUIScreen extends Screen {
         if (this.hudMode) {
             HudRender.setSuppressed(true);
             this.hudEditor.render(graphics, font, this.width, this.height);
+            this.drawLanguageButton(graphics, font, mouseX, mouseY);
             this.drawModeButton(graphics, font, mouseX, mouseY);
+            this.drawLanguageTooltip(graphics, font, mouseX, mouseY);
             return;
         }
 
         HudRender.setSuppressed(false);
 
-        Render2D.text(graphics, font, "JuiceAddons", EDGE, 10, ClickGuiTheme.TEXT_DIM, false);
+        this.drawLanguageButton(graphics, font, mouseX, mouseY);
+        this.drawBrand(graphics, font);
         this.search.render(graphics, font, mouseX, mouseY);
 
         for (CategoryPanel panel : this.panels) {
@@ -183,6 +187,7 @@ public class ClickGUIScreen extends Screen {
 
         this.drawAccountsButton(graphics, font, mouseX, mouseY);
         this.drawModeButton(graphics, font, mouseX, mouseY);
+        this.drawLanguageTooltip(graphics, font, mouseX, mouseY);
         this.drawTooltip(graphics, font, mouseX, mouseY);
     }
 
@@ -207,11 +212,12 @@ public class ClickGUIScreen extends Screen {
 
                 Setting<?> setting = widget.setting();
                 lines = new ArrayList<>();
-                lines.add(Component.literal(setting.getName()));
-                lines.add(Component.literal("Value: " + setting.displayValue()).withStyle(ChatFormatting.GRAY));
+                lines.add(Component.literal(setting.getDisplayName()));
+                lines.add(Component.literal(Lang.tr("gui.tooltip.value", "Value: {}", setting.displayValue()))
+                        .withStyle(ChatFormatting.GRAY));
 
-                if (!setting.getDescription().isEmpty()) {
-                    lines.add(Component.literal(setting.getDescription()).withStyle(ChatFormatting.GRAY));
+                if (!setting.getDisplayDescription().isEmpty()) {
+                    lines.add(Component.literal(setting.getDisplayDescription()).withStyle(ChatFormatting.GRAY));
                 }
                 break;
             }
@@ -219,13 +225,15 @@ public class ClickGUIScreen extends Screen {
             ModuleEntry hovered = panel.entryAt(mouseX, mouseY, this.height);
             if (hovered != null) {
                 lines = new ArrayList<>();
-                String description = hovered.getModule().getDescription();
+                String description = hovered.getModule().getDisplayDescription();
                 if (!description.isEmpty()) {
                     lines.add(Component.literal(description));
                 }
-                lines.add(Component.literal("Left click: toggle").withStyle(ChatFormatting.GRAY));
+                lines.add(Component.literal(Lang.tr("gui.tooltip.left_click", "Left click: toggle"))
+                        .withStyle(ChatFormatting.GRAY));
                 if (hovered.hasSettings()) {
-                    lines.add(Component.literal("Right click: settings").withStyle(ChatFormatting.GRAY));
+                    lines.add(Component.literal(Lang.tr("gui.tooltip.right_click", "Right click: settings"))
+                            .withStyle(ChatFormatting.GRAY));
                 }
                 break;
             }
@@ -236,8 +244,21 @@ public class ClickGUIScreen extends Screen {
         }
     }
 
+    private void drawLanguageTooltip(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY) {
+        if (!this.languageButtonContains(mouseX, mouseY)) {
+            return;
+        }
+
+        List<Component> lines = new ArrayList<>();
+        lines.add(Component.literal(Lang.tr("gui.language.switch", "Switch Language")));
+        lines.add(Component.literal(Lang.tr("gui.language.reset", "Right click: reset to default"))
+                .withStyle(ChatFormatting.GRAY));
+        graphics.setComponentTooltipForNextFrame(font, lines, mouseX, mouseY);
+    }
+
     private String modeButtonLabel() {
-        return this.hudMode ? "Done" : "HUD Editor";
+        return Lang.tr(this.hudMode ? "gui.done" : "gui.hud_editor",
+                this.hudMode ? "Done" : "HUD Editor");
     }
 
     private int modeButtonX(Font font) {
@@ -250,41 +271,83 @@ public class ClickGUIScreen extends Screen {
                 this.font.width(this.modeButtonLabel()) + 12, MODE_BUTTON_HEIGHT);
     }
 
+    private String accountsLabel() {
+        return Lang.tr("gui.accounts", "Accounts");
+    }
+
     private int accountsButtonX(Font font) {
-        return this.modeButtonX(font) - 8 - font.width(ACCOUNTS_LABEL) - 12;
+        return this.modeButtonX(font) - 8 - font.width(this.accountsLabel()) - 12;
     }
 
     private boolean accountsButtonContains(double mouseX, double mouseY) {
         int x = this.accountsButtonX(this.font);
         return GuiText.inside(mouseX, mouseY, x, EDGE,
-                this.font.width(ACCOUNTS_LABEL) + 12, MODE_BUTTON_HEIGHT);
+                this.font.width(this.accountsLabel()) + 12, MODE_BUTTON_HEIGHT);
+    }
+
+    private int languageButtonWidth(Font font) {
+        return font.width(Lang.buttonLabel()) + 12;
+    }
+
+    private int languageButtonRight(Font font) {
+        return EDGE + this.languageButtonWidth(font);
+    }
+
+    private boolean languageButtonContains(double mouseX, double mouseY) {
+        return GuiText.inside(mouseX, mouseY, EDGE, EDGE,
+                this.languageButtonWidth(this.font), MODE_BUTTON_HEIGHT);
+    }
+
+    private void drawBrand(GuiGraphicsExtractor graphics, Font font) {
+        int x = this.languageButtonRight(font) + 8;
+        // On very narrow windows the centered search bar would cover the brand.
+        if (x + font.width(BRAND) + 8 > this.search.getX()) {
+            return;
+        }
+        Render2D.text(graphics, font, BRAND, x, 10, ClickGuiTheme.TEXT_DIM, false);
+    }
+
+    private void drawLanguageButton(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY) {
+        int width = this.languageButtonWidth(font);
+        String label = Lang.buttonLabel();
+        boolean hovered = this.languageButtonContains(mouseX, mouseY);
+
+        Render2D.fillRect(graphics, EDGE, EDGE, width, MODE_BUTTON_HEIGHT,
+                hovered ? ClickGuiTheme.HEADER_HOVER : ClickGuiTheme.SUBTLE);
+        Render2D.outlineRect(graphics, EDGE, EDGE, width, MODE_BUTTON_HEIGHT, 1,
+                hovered ? ClickGuiTheme.BORDER_LIGHT : ClickGuiTheme.PANEL_BORDER);
+        Render2D.text(graphics, font, label,
+                EDGE + (width - font.width(label)) / 2, EDGE + 5,
+                ClickGuiTheme.TEXT, false);
     }
 
     private void drawAccountsButton(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY) {
+        String label = this.accountsLabel();
         int x = this.accountsButtonX(font);
-        int width = font.width(ACCOUNTS_LABEL) + 12;
+        int width = font.width(label) + 12;
         boolean hovered = this.accountsButtonContains(mouseX, mouseY);
 
         Render2D.fillRect(graphics, x, EDGE, width, MODE_BUTTON_HEIGHT,
                 hovered ? ClickGuiTheme.HEADER_HOVER : ClickGuiTheme.SUBTLE);
         Render2D.outlineRect(graphics, x, EDGE, width, MODE_BUTTON_HEIGHT, 1,
                 hovered ? ClickGuiTheme.BORDER_LIGHT : ClickGuiTheme.PANEL_BORDER);
-        Render2D.text(graphics, font, ACCOUNTS_LABEL,
-                x + (width - font.width(ACCOUNTS_LABEL)) / 2, EDGE + 5,
+        Render2D.text(graphics, font, label,
+                x + (width - font.width(label)) / 2, EDGE + 5,
                 ClickGuiTheme.TEXT, false);
     }
 
     private void drawModeButton(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY) {
+        String label = this.modeButtonLabel();
         int x = this.modeButtonX(font);
-        int width = font.width(this.modeButtonLabel()) + 12;
+        int width = font.width(label) + 12;
         boolean hovered = this.modeButtonContains(mouseX, mouseY);
 
         Render2D.fillRect(graphics, x, EDGE, width, MODE_BUTTON_HEIGHT,
                 hovered ? ClickGuiTheme.HEADER_HOVER : ClickGuiTheme.SUBTLE);
         Render2D.outlineRect(graphics, x, EDGE, width, MODE_BUTTON_HEIGHT, 1,
                 hovered ? ClickGuiTheme.BORDER_LIGHT : ClickGuiTheme.PANEL_BORDER);
-        Render2D.text(graphics, font, this.modeButtonLabel(),
-                x + (width - font.width(this.modeButtonLabel())) / 2, EDGE + 5,
+        Render2D.text(graphics, font, label,
+                x + (width - font.width(label)) / 2, EDGE + 5,
                 ClickGuiTheme.TEXT, false);
     }
 
@@ -316,6 +379,17 @@ public class ClickGUIScreen extends Screen {
         double mouseX = event.x();
         double mouseY = event.y();
         int button = event.button();
+
+        if (this.languageButtonContains(mouseX, mouseY)) {
+            this.commitEditors();
+            this.capturingModule = null;
+            if (button == 1) {
+                Lang.reset();
+            } else {
+                Lang.toggle();
+            }
+            return true;
+        }
 
         if (!this.hudMode && this.accountsButtonContains(mouseX, mouseY)) {
             this.minecraft.gui.setScreen(new AccountSwitcherScreen(this));

@@ -3,6 +3,7 @@ package cn.xiaozhou233.juiceaddons.module;
 import cn.xiaozhou233.juiceaddons.JuiceAddons;
 import cn.xiaozhou233.juiceaddons.config.JuiceConfig;
 import cn.xiaozhou233.juiceaddons.module.setting.Setting;
+import cn.xiaozhou233.juiceaddons.util.Lang;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
@@ -10,6 +11,7 @@ import net.minecraft.client.Minecraft;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 @Environment(EnvType.CLIENT)
@@ -34,8 +36,35 @@ public abstract class Module {
         return this.name;
     }
 
+    /** Stable id derived from the English name, used for translation lookups. */
+    public String getId() {
+        return Lang.slug(this.name);
+    }
+
+    public String getDisplayName() {
+        return Lang.moduleName(this.getId(), this.name);
+    }
+
     public String getDescription() {
         return this.description;
+    }
+
+    public String getDisplayDescription() {
+        return Lang.moduleDescription(this.getId(), this.description);
+    }
+
+    /** True when the query matches the English/localized name, description or category. */
+    public boolean matchesSearch(String query) {
+        String filter = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
+        if (filter.isEmpty()) {
+            return true;
+        }
+
+        return this.name.toLowerCase(Locale.ROOT).contains(filter)
+                || getDisplayName().toLowerCase(Locale.ROOT).contains(filter)
+                || this.description.toLowerCase(Locale.ROOT).contains(filter)
+                || getDisplayDescription().toLowerCase(Locale.ROOT).contains(filter)
+                || this.category.matchesSearch(filter);
     }
 
     public ModuleCategory getCategory() {
