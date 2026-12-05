@@ -1,13 +1,18 @@
 package cn.xiaozhou233.juiceaddons.command;
 
 import cn.xiaozhou233.juiceaddons.JuiceAddons;
+import cn.xiaozhou233.juiceaddons.module.modules.misc.IRC;
+import cn.xiaozhou233.juiceaddons.network.IrcClient;
 import cn.xiaozhou233.juiceaddons.ui.accountswitcher.AccountSwitcherScreen;
 import cn.xiaozhou233.juiceaddons.ui.clickgui.ClickGUIScreen;
+import cn.xiaozhou233.juiceaddons.util.Prefix;
 import com.mojang.brigadier.Command;
+import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
+import net.minecraft.network.chat.Component;
 
 public class CommandManager {
 
@@ -34,6 +39,12 @@ public class CommandManager {
                             .redirect(main)
             );
 
+            dispatcher.register(
+                    ClientCommands.literal("jac")
+                            .executes(CommandManager::ircUsage)
+                            .then(ClientCommands.argument("message", StringArgumentType.greedyString())
+                                    .executes(CommandManager::sendIrcMessage))
+            );
         });
     }
 
@@ -45,5 +56,35 @@ public class CommandManager {
     private static int openAccounts(CommandContext<FabricClientCommandSource> context) {
         JuiceAddons.setPendingScreen(new AccountSwitcherScreen(new ClickGUIScreen()));
         return Command.SINGLE_SUCCESS;
+    }
+
+    private static int ircUsage(CommandContext<FabricClientCommandSource> context) {
+        context.getSource().sendFeedback(Component.literal(Prefix.PREFIX + "[IRC] Usage: /jac <message>"));
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private static int sendIrcMessage(CommandContext<FabricClientCommandSource> context) {
+        String message = StringArgumentType.getString(context, "message");
+        IrcClient.SendResult result = IRC.sendMessage(message);
+
+        switch (result) {
+            case SENT -> {
+                return Command.SINGLE_SUCCESS;
+            }
+            case QUEUED -> context.getSource().sendFeedback(Component.literal(
+                    Prefix.PREFIX + "[IRC] Message queued."));
+            case DISABLED -> context.getSource().sendError(Component.literal(
+                    Prefix.PREFIX + "[IRC] Enable the IRC module first."));
+            case RECONNECT_REQUIRED -> context.getSource().sendError(Component.literal(
+                    Prefix.PREFIX + "[IRC] Session replaced by another connection. Toggle the module to reconnect."));
+            case INVALID_MESSAGE -> context.getSource().sendError(Component.literal(
+                    Prefix.PREFIX + "[IRC] Message cannot be empty."));
+            case TOO_LONG -> context.getSource().sendError(Component.literal(
+                    Prefix.PREFIX + "[IRC] Message is too long (max 256 characters)."));
+            case QUEUE_FULL -> context.getSource().sendError(Component.literal(
+                    Prefix.PREFIX + "[IRC] The message queue is full. Try again after connecting."));
+        }
+
+        return result == IrcClient.SendResult.QUEUED ? Command.SINGLE_SUCCESS : 0;
     }
 }

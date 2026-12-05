@@ -4,6 +4,7 @@ import cn.xiaozhou233.juiceaddons.account.AccountManager;
 import cn.xiaozhou233.juiceaddons.command.CommandManager;
 import cn.xiaozhou233.juiceaddons.config.JuiceConfig;
 import cn.xiaozhou233.juiceaddons.module.ModuleManager;
+import cn.xiaozhou233.juiceaddons.module.modules.misc.IRC;
 import cn.xiaozhou233.juiceaddons.network.HttpClient;
 import cn.xiaozhou233.juiceaddons.util.RotationManager;
 import cn.xiaozhou233.juiceaddons.util.UpdateUtils;
@@ -35,7 +36,10 @@ public class JuiceAddons implements ClientModInitializer {
 		ModuleManager.init();
 		AccountManager.init();
 		UpdateUtils.checkUpdate();
-		ClientLifecycleEvents.CLIENT_STOPPING.register(client -> HttpClient.shutdown());
+		ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
+			IRC.shutdown();
+			HttpClient.shutdown();
+		});
 
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			ModuleManager.tick();

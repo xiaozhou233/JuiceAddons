@@ -4,6 +4,7 @@ import cn.xiaozhou233.juiceaddons.JuiceAddons;
 import cn.xiaozhou233.juiceaddons.config.GuiConfig;
 import cn.xiaozhou233.juiceaddons.config.JuiceConfig;
 import cn.xiaozhou233.juiceaddons.module.modules.*;
+import cn.xiaozhou233.juiceaddons.module.modules.misc.IRC;
 import cn.xiaozhou233.juiceaddons.module.modules.render.*;
 import cn.xiaozhou233.juiceaddons.module.setting.Setting;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -41,6 +42,7 @@ public final class ModuleManager {
         register(new AutoFish());
         register(new Nuker());
         register(new HideonleafCatch());
+        register(new IRC());
         register(new Test());
 
         for (Module module : MODULES) {
