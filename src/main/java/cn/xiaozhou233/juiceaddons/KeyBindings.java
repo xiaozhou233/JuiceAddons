@@ -1,10 +1,6 @@
 
 package cn.xiaozhou233.juiceaddons;
 
-import cn.xiaozhou233.juiceaddons.config.JuiceConfig;
-import cn.xiaozhou233.juiceaddons.module.Module;
-import cn.xiaozhou233.juiceaddons.module.ModuleManager;
-import cn.xiaozhou233.juiceaddons.module.modules.AutoFish;
 import cn.xiaozhou233.juiceaddons.ui.clickgui.ClickGUIScreen;
 import com.mojang.blaze3d.platform.InputConstants;
 import lombok.Getter;

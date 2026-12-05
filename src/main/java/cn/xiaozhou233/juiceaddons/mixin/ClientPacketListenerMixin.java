@@ -1,6 +1,6 @@
 package cn.xiaozhou233.juiceaddons.mixin;
 
-import cn.xiaozhou233.juiceaddons.module.modules.AutoFish;
+import cn.xiaozhou233.juiceaddons.module.modules.macro.AutoFish;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import org.spongepowered.asm.mixin.Mixin;

@@ -29,7 +29,7 @@ public class IRC extends Module implements IrcClient.Listener {
             "Show Errors", "Show IRC server errors such as rate limits.", "Display", true));
 
     public IRC() {
-        super("IRC", "Global IRC chat. Send messages with /jac <message>.", ModuleCategory.MISC, false);
+        super("IRC", "Global IRC chat. Send messages with /jac <message>.", ModuleCategory.MISC, true);
         instance = this;
         IrcClient.setListener(this);
     }

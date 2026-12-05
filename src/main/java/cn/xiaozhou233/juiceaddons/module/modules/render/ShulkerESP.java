@@ -1,4 +1,4 @@
-package cn.xiaozhou233.juiceaddons.module.modules;
+package cn.xiaozhou233.juiceaddons.module.modules.render;
 
 import cn.xiaozhou233.juiceaddons.JuiceAddons;
 import cn.xiaozhou233.juiceaddons.mixin.EntityAccessor;

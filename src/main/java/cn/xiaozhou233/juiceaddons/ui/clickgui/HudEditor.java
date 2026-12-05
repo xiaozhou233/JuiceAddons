@@ -2,7 +2,7 @@ package cn.xiaozhou233.juiceaddons.ui.clickgui;
 
 import cn.xiaozhou233.juiceaddons.config.GuiConfig;
 import cn.xiaozhou233.juiceaddons.config.JuiceConfig;
-import cn.xiaozhou233.juiceaddons.module.modules.AutoFish;
+import cn.xiaozhou233.juiceaddons.module.modules.macro.AutoFish;
 import cn.xiaozhou233.juiceaddons.render.Render2D;
 import cn.xiaozhou233.juiceaddons.ui.hud.HudRender;
 import net.fabricmc.api.EnvType;

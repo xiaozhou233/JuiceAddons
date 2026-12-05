@@ -1,8 +1,8 @@
 package cn.xiaozhou233.juiceaddons.mixin;
 
 import cn.xiaozhou233.juiceaddons.JuiceAddons;
-import cn.xiaozhou233.juiceaddons.module.modules.AutoFish;
-import cn.xiaozhou233.juiceaddons.module.modules.Nuker;
+import cn.xiaozhou233.juiceaddons.module.modules.macro.AutoFish;
+import cn.xiaozhou233.juiceaddons.module.modules.macro.Nuker;
 import net.minecraft.client.Minecraft;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;

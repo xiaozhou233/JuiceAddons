@@ -38,6 +38,11 @@ dependencies {
 	// Source: https://mvnrepository.com/artifact/com.squareup.okhttp3/okhttp
 	implementation("com.squareup.okhttp3:okhttp:5.5.1")
 	include("com.squareup.okhttp3:okhttp:5.5.1")
+	// OkHttp runtime dependencies (include() does not bundle transitive dependencies)
+	implementation("com.squareup.okio:okio-jvm:3.18.1")
+	include("com.squareup.okio:okio-jvm:3.18.1")
+	implementation("org.jetbrains.kotlin:kotlin-stdlib:2.2.21")
+	include("org.jetbrains.kotlin:kotlin-stdlib:2.2.21")
 
 	implementation "com.terraformersmc:modmenu:${project.modmenu_version}"
 }
