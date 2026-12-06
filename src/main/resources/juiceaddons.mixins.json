@@ -8,6 +8,8 @@
 	],
 	"client": [
 		"FishingHookAccessor",
+		"FontManagerAccessor",
+		"GuiGraphicsMixin",
 		"KeyMappingAccessor",
 		"MinecraftAccessor",
 		"MinecraftMixin",

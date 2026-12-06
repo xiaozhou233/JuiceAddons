@@ -1,20 +1,26 @@
 package cn.xiaozhou233.juiceaddons.render;
 
+import com.mojang.blaze3d.platform.Window;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
-
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
-
-import com.mojang.blaze3d.platform.Window;
-
 import org.joml.Matrix4f;
 import org.joml.Vector2f;
 import org.joml.Vector4f;
 
+/**
+ * Shared 2D drawing helpers.
+ *
+ * <p>Rounded rectangles are anti-aliased texture masks rather than per-row CPU
+ * fills. See {@link AARoundedRect}. The rest of the API mirrors the original
+ * utility so existing HUD/module code keeps working.</p>
+ */
 @Environment(EnvType.CLIENT)
 public final class Render2D {
 
@@ -23,7 +29,7 @@ public final class Render2D {
 
     public static void fillRect(GuiGraphicsExtractor g,
                                 int x, int y, int width, int height, int color) {
-        if (width <= 0 || height <= 0) {
+        if (width <= 0 || height <= 0 || (color >>> 24) == 0) {
             return;
         }
         g.fill(x, y, x + width, y + height, color);
@@ -32,7 +38,7 @@ public final class Render2D {
     public static void outlineRect(GuiGraphicsExtractor g,
                                    int x, int y, int width, int height,
                                    int thickness, int color) {
-        if (width <= 0 || height <= 0) {
+        if (width <= 0 || height <= 0 || thickness <= 0 || (color >>> 24) == 0) {
             return;
         }
 
@@ -49,67 +55,35 @@ public final class Render2D {
     public static void fillRoundedRect(GuiGraphicsExtractor g,
                                        int x, int y, int width, int height,
                                        int radius, int color) {
-        if (width <= 0 || height <= 0) {
-            return;
-        }
+        AARoundedRect.fill(g, x, y, width, height, radius, color);
+    }
 
-        int r = clampRadius(width, height, radius);
-        if (r == 0) {
-            fillRect(g, x, y, width, height, color);
-            return;
-        }
-
-        g.fill(x + r, y, x + width - r, y + height, color);
-        g.fill(x, y + r, x + r, y + height - r, color);
-        g.fill(x + width - r, y + r, x + width, y + height - r, color);
-
-        for (int j = 0; j < r; j++) {
-            double dy = r - (j + 0.5D);
-            double dx = Math.sqrt(Math.max(0.0D, (double) r * r - dy * dy));
-
-            hSpanAA(g, (float) (x + r - dx), x + r, y + j, color);
-            hSpanAA(g, x + width - r, (float) (x + width - r + dx), y + j, color);
-            hSpanAA(g, (float) (x + r - dx), x + r, y + height - 1 - j, color);
-            hSpanAA(g, x + width - r, (float) (x + width - r + dx), y + height - 1 - j, color);
-        }
+    public static void fillRoundedRect(GuiGraphicsExtractor g,
+                                       int x, int y, int width, int height,
+                                       int radius, int fill, int border) {
+        fillRoundedRect(g, x, y, width, height, radius, fill);
+        outlineRoundedRect(g, x, y, width, height, radius, 1, border);
     }
 
     public static void outlineRoundedRect(GuiGraphicsExtractor g,
                                           int x, int y, int width, int height,
                                           int radius, int thickness, int color) {
+        AARoundedRect.outline(g, x, y, width, height, radius, thickness, color);
+    }
+
+    public static void shadow(GuiGraphicsExtractor g,
+                              int x, int y, int width, int height,
+                              int radius, int spread, int color) {
+        AARoundedRect.shadow(g, x, y, width, height, radius, spread, color);
+    }
+
+    public static void fillGradient(GuiGraphicsExtractor g,
+                                    int x, int y, int width, int height,
+                                    int topColor, int bottomColor) {
         if (width <= 0 || height <= 0) {
             return;
         }
-
-        int t = Math.max(1, thickness);
-        int r = clampRadius(width, height, radius);
-        if (r == 0) {
-            outlineRect(g, x, y, width, height, t, color);
-            return;
-        }
-
-        int tw = Math.min(t, width);
-        int th = Math.min(t, height);
-
-        g.fill(x + r, y, x + width - r, y + th, color);
-        g.fill(x + r, y + height - th, x + width - r, y + height, color);
-        g.fill(x, y + r, x + tw, y + height - r, color);
-        g.fill(x + width - tw, y + r, x + width, y + height - r, color);
-
-        int innerR = r - t;
-        for (int j = 0; j < r; j++) {
-            double dy = r - (j + 0.5D);
-            double outer = Math.sqrt(Math.max(0.0D, (double) r * r - dy * dy));
-            double inner = (innerR > 0 && dy < innerR)
-                    ? Math.sqrt((double) innerR * innerR - dy * dy)
-                    : 0.0D;
-
-            hSpanAA(g, (float) (x + r - outer), (float) (x + r - inner), y + j, color);
-            hSpanAA(g, (float) (x + width - r + inner), (float) (x + width - r + outer), y + j, color);
-            hSpanAA(g, (float) (x + r - outer), (float) (x + r - inner), y + height - 1 - j, color);
-            hSpanAA(g, (float) (x + width - r + inner), (float) (x + width - r + outer),
-                    y + height - 1 - j, color);
-        }
+        g.fillGradient(x, y, x + width, y + height, topColor, bottomColor);
     }
 
     public static void line(GuiGraphicsExtractor g,
@@ -119,7 +93,7 @@ public final class Render2D {
         float dy = y2 - y1;
         float length = (float) Math.sqrt(dx * dx + dy * dy);
 
-        if (length < 0.01F) {
+        if (length < 0.01F || (color >>> 24) == 0) {
             return;
         }
 
@@ -138,11 +112,8 @@ public final class Render2D {
         if (radius <= 0) {
             return;
         }
-
-        for (int dy = -radius; dy <= radius; dy++) {
-            double dx = Math.sqrt(Math.max(0.0D, (double) radius * radius - (double) dy * dy));
-            hSpanAA(g, (float) (cx - dx), (float) (cx + dx), cy + dy, color);
-        }
+        fillRoundedRect(g, cx - radius, cy - radius,
+                radius * 2, radius * 2, radius, color);
     }
 
     public static void outlineCircle(GuiGraphicsExtractor g,
@@ -151,19 +122,47 @@ public final class Render2D {
         if (radius <= 0) {
             return;
         }
+        outlineRoundedRect(g, cx - radius, cy - radius,
+                radius * 2, radius * 2, radius, thickness, color);
+    }
 
-        int t = Math.max(1, Math.min(thickness, radius));
-        int innerR = radius - t;
-
-        for (int dy = -radius; dy <= radius; dy++) {
-            double dx = Math.sqrt(Math.max(0.0D, (double) radius * radius - (double) dy * dy));
-            double inner = (innerR > 0 && Math.abs(dy) < innerR)
-                    ? Math.sqrt((double) innerR * innerR - (double) dy * dy)
-                    : 0.0D;
-
-            hSpanAA(g, (float) (cx - dx), (float) (cx - inner), cy + dy, color);
-            hSpanAA(g, (float) (cx + inner), (float) (cx + dx), cy + dy, color);
+    public static void texture(GuiGraphicsExtractor g, Identifier texture,
+                               int x, int y, int width, int height) {
+        if (texture == null || width <= 0 || height <= 0) {
+            return;
         }
+        g.blit(texture, x, y, x + width, y + height,
+                0.0F, 1.0F, 0.0F, 1.0F);
+    }
+
+    public static void texture(GuiGraphicsExtractor g, Identifier texture,
+                               int x0, int y0, int x1, int y1,
+                               float u0, float u1, float v0, float v1) {
+        if (texture == null || x1 <= x0 || y1 <= y0) {
+            return;
+        }
+        g.blit(texture, x0, y0, x1, y1, u0, u1, v0, v1);
+    }
+
+    public static void item(GuiGraphicsExtractor g, ItemStack stack,
+                            int centerX, int centerY, float scale) {
+        if (stack == null || stack.isEmpty() || scale <= 0.0F) {
+            return;
+        }
+        g.pose().pushMatrix();
+        g.pose().translate(centerX, centerY);
+        g.pose().scale(scale, scale);
+        g.fakeItem(stack, -8, -8);
+        g.pose().popMatrix();
+    }
+
+    public static void enableScissor(GuiGraphicsExtractor g,
+                                     int x, int y, int width, int height) {
+        g.enableScissor(x, y, x + width, y + height);
+    }
+
+    public static void disableScissor(GuiGraphicsExtractor g) {
+        g.disableScissor();
     }
 
     public static Vector2f worldToScreen(double worldX, double worldY, double worldZ) {
@@ -239,42 +238,7 @@ public final class Render2D {
         g.text(font, text, x, y, color);
     }
 
-    private static void hSpanAA(GuiGraphicsExtractor g, float x1, float x2, int y, int color) {
-        if (x2 - x1 <= 0.0F) {
-            return;
-        }
-
-        int fullStart = (int) Math.ceil(x1);
-        int fullEnd = (int) Math.floor(x2);
-
-        if (fullEnd < fullStart) {
-            int pixel = (int) Math.floor(x1);
-            g.fill(pixel, y, pixel + 1, y + 1, withCoverage(color, x2 - x1));
-            return;
-        }
-
-        float left = fullStart - x1;
-        if (left > 0.004F) {
-            g.fill(fullStart - 1, y, fullStart, y + 1, withCoverage(color, left));
-        }
-
-        float right = x2 - fullEnd;
-        if (right > 0.004F) {
-            g.fill(fullEnd, y, fullEnd + 1, y + 1, withCoverage(color, right));
-        }
-
-        if (fullEnd > fullStart) {
-            g.fill(fullStart, y, fullEnd, y + 1, color);
-        }
-    }
-
-    private static int withCoverage(int color, float coverage) {
-        int alpha = color >>> 24;
-        int scaled = Math.round(alpha * Math.max(0.0F, Math.min(1.0F, coverage)));
-        return (scaled << 24) | (color & 0x00FFFFFF);
-    }
-
-    private static int clampRadius(int width, int height, int radius) {
-        return Math.max(0, Math.min(radius, Math.min(width, height) / 2));
+    public static void invalidateTextures() {
+        AARoundedRect.invalidate();
     }
 }
