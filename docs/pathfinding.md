@@ -577,7 +577,7 @@ API 请求本身是静默的，不会发送这些聊天消息；消息只属于 
 2. 使用 `PathFinding` 模块的设置快照作为搜索参数。
 3. 调用 `PathRequest.tick()` 增量搜索。
 4. 从 `waypoints()` 中取约 `lookAhead` 距离处的点作为瞄准点。
-5. 通过 `RotationManager` 转向该点。
+5. 通过 `RotationManager` 的紧急瞄准转向过滤后的目标角度。
 6. 朝向与路径方向夹角小于 `yawTolerance` 后，通过 `KeyMapping` 注入前进/跳跃/冲刺。
 
 行为要点：
@@ -598,7 +598,7 @@ API 请求本身是静默的，不会发送这些聊天消息；消息只属于 
 | Look Ahead | 2.0 | 1.0–4.0 | 沿路径瞄准的前视距离 |
 | Arrive Distance | 0.8 | 0.3–2.0 | 距最后一个 waypoint 多近算到达 |
 | Rotation Speed | 1.0 | 0.2–3.0 | `RotationManager` 速度倍率 |
-| Smooth Rotation | false | — | 使用普通平滑瞄准；关闭时使用紧急瞄准 |
+| Aim Smoothing | false | — | 过滤瞄准目标，减少视角抖动；始终使用紧急瞄准 |
 | Yaw Tolerance | 30 | 10–60 | 视角偏差小于该角度才前进 |
 | Sprint | true | — | 路径较长且视角对齐时冲刺 |
 | Jump | true | — | 路径需要上台阶时跳跃 |

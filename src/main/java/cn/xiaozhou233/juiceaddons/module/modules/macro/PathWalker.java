@@ -42,7 +42,14 @@ public class PathWalker extends Module {
 
     private static final long NO_PATH_MESSAGE_COOLDOWN_MS = 5_000L;
     private static final double PROGRESS_EPSILON_SQR = 0.01D;
-    private static final float AIM_DEADZONE_DEGREES = 1.0F;
+    private static final float AIM_DEADZONE_DEGREES = 4.0F;
+    private static final float AIM_RETARGET_DEGREES = 12.0F;
+    private static final float AIM_NORMAL_SMOOTHING = 0.6F;
+    private static final float AIM_EXTRA_SMOOTHING = 0.3F;
+    private static final float AIM_SHARP_TURN_DEGREES = 45.0F;
+    private static final float AIM_PITCH_SMOOTHING = 0.35F;
+    private static final float SPRINT_START_DEGREES = 7.0F;
+    private static final float SPRINT_STOP_DEGREES = 13.0F;
 
     private static PathWalker instance;
 
@@ -60,6 +67,10 @@ public class PathWalker extends Module {
     private boolean previousJump;
     private boolean previousSprint;
     private boolean rotationOwned;
+    private boolean sprintActive;
+    private boolean hasSmoothedAim;
+    private float smoothedYaw;
+    private float smoothedPitch;
 
     private int jumpTicks;
     private int stuckAttempts;
@@ -103,8 +114,8 @@ public class PathWalker extends Module {
 
     private final BooleanSetting smoothRotation = addSetting(new BooleanSetting(
             "smoothRotation",
-            "Smooth Rotation",
-            "Use humanized RotationManager aiming instead of urgent aiming.",
+            "Aim Smoothing",
+            "Filter the aim target to reduce camera jitter.",
             "Movement",
             false
     ));
@@ -290,23 +301,47 @@ public class PathWalker extends Module {
 
         Vec3 aimPoint = aim.add(0.0D, 0.8D, 0.0D);
         float[] rotation = RotationUtils.getRotation(player.getEyePosition(), aimPoint);
-        float targetYaw = rotation[0];
-        float targetPitch = rotation[1];
-        float yawError = Math.abs(Mth.wrapDegrees(targetYaw - player.getYRot()));
+        float desiredYaw = rotation[0];
+        float desiredPitch = rotation[1];
 
-        if (yawError > AIM_DEADZONE_DEGREES
-                && (!this.rotationManager.isRotating()
-                || Math.abs(Mth.wrapDegrees(targetYaw - this.rotationManager.getTargetYaw())) > 10.0F)) {
-            float speed = this.rotationSpeed.get().floatValue();
+        if (!this.hasSmoothedAim) {
+            this.smoothedYaw = desiredYaw;
+            this.smoothedPitch = desiredPitch;
+            this.hasSmoothedAim = true;
+        } else {
+            float yawDelta = Mth.wrapDegrees(desiredYaw - this.smoothedYaw);
 
-            if (this.smoothRotation.get()) {
-                this.rotationManager.rotateTo(targetYaw, targetPitch, speed);
+            if (Math.abs(yawDelta) >= AIM_SHARP_TURN_DEGREES) {
+                this.smoothedYaw = desiredYaw;
             } else {
-                this.rotationManager.rotateToUrgent(targetYaw, targetPitch, speed);
+                float smoothing = this.smoothRotation.get()
+                        ? AIM_EXTRA_SMOOTHING
+                        : AIM_NORMAL_SMOOTHING;
+                this.smoothedYaw = Mth.wrapDegrees(this.smoothedYaw + yawDelta * smoothing);
             }
 
+            this.smoothedPitch += (desiredPitch - this.smoothedPitch) * AIM_PITCH_SMOOTHING;
+        }
+
+        float targetYaw = this.smoothedYaw;
+        float targetPitch = this.smoothedPitch;
+        float aimError = Math.abs(Mth.wrapDegrees(targetYaw - player.getYRot()));
+
+        if (aimError > AIM_DEADZONE_DEGREES
+                && (!this.rotationManager.isRotating()
+                || Math.abs(Mth.wrapDegrees(targetYaw - this.rotationManager.getTargetYaw()))
+                > AIM_RETARGET_DEGREES)) {
+            // Always use urgent aiming here. The humanized rotateTo() path adds
+            // overshoot and tremor, which looks like camera shake while walking.
+            this.rotationManager.rotateToUrgent(
+                    targetYaw,
+                    targetPitch,
+                    this.rotationSpeed.get().floatValue()
+            );
             this.rotationOwned = true;
         }
+
+        float yawError = Math.abs(Mth.wrapDegrees(desiredYaw - player.getYRot()));
 
         if (yawError > this.yawTolerance.get()) {
             this.releaseInput();
@@ -315,9 +350,17 @@ public class PathWalker extends Module {
             return;
         }
 
-        boolean sprinting = this.sprint.get()
-                && yawError < 8.0F
-                && this.shouldSprint(player, result);
+        boolean wantsSprint = this.sprint.get() && this.shouldSprint(player, result);
+
+        if (this.sprintActive) {
+            if (!wantsSprint || yawError > SPRINT_STOP_DEGREES) {
+                this.sprintActive = false;
+            }
+        } else if (wantsSprint && yawError < SPRINT_START_DEGREES) {
+            this.sprintActive = true;
+        }
+
+        boolean sprinting = this.sprintActive;
 
         if (this.jump.get()
                 && player.onGround()
@@ -517,7 +560,7 @@ public class PathWalker extends Module {
     }
 
     private boolean shouldSprint(LocalPlayer player, PathResult result) {
-        if (result.waypoints().size() < 2) {
+        if (player.horizontalCollision || result.waypoints().size() < 2) {
             return false;
         }
 
@@ -641,6 +684,8 @@ public class PathWalker extends Module {
         }
 
         this.jumpTicks = 0;
+        this.sprintActive = false;
+        this.hasSmoothedAim = false;
         this.lastProgressPos = null;
         this.lastProgressAt = System.currentTimeMillis();
     }
