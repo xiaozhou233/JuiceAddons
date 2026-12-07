@@ -11,8 +11,9 @@ JuiceAddons 的客户端寻路模块：
 - 对未加载区块给出“前沿实线 + 虚线估计”
 - 提供公共 API，供其他模块直接调用
 - 附带 DEBUG 模块 `PathFinding` 和 `/ja path` 指令
+- 附带 MACRO 模块 `PathWalker` 和 `/ja walk` 指令，沿已知路径自动行走
 
-> 当前版本只负责**计算与渲染路径**，不包含自动行走。移动控制需要调用方基于下面的 API 自行实现。
+> 寻路本身只负责**计算与渲染路径**；自动行走由独立的 `PathWalker` 模块通过公共 API 实现，也可以由其他模块基于 `PathResult.waypoints()` 自行实现。
 
 ---
 
@@ -26,9 +27,10 @@ JuiceAddons 的客户端寻路模块：
 6. [算法说明](#6-算法说明)
 7. [未加载区块](#7-未加载区块)
 8. [DEBUG 模块 PathFinding](#8-debug-模块-pathfinding)
-9. [限制与注意事项](#9-限制与注意事项)
-10. [常见问题](#10-常见问题)
-11. [文件索引](#11-文件索引)
+9. [自动行走 PathWalker](#9-自动行走-pathwalker)
+10. [限制与注意事项](#10-限制与注意事项)
+11. [常见问题](#11-常见问题)
+12. [文件索引](#12-文件索引)
 
 ---
 
@@ -49,10 +51,11 @@ src/main/java/cn/xiaozhou233/juiceaddons/pathfinding/
 └── PathEvents.java       # 全局 chunk/level 事件版本
 ```
 
-DEBUG 模块：
+模块：
 
 ```text
 src/main/java/cn/xiaozhou233/juiceaddons/module/modules/debug/PathFinding.java
+src/main/java/cn/xiaozhou233/juiceaddons/module/modules/macro/PathWalker.java
 ```
 
 ---
@@ -211,7 +214,7 @@ public record PathResult(
 | `OUTSIDE` | 目标在已知区域之外，或找不到前沿点，或关闭了未加载估计 |
 | `TOO_FAR` | 目标距离超过 `maxTargetDistance` |
 
-`NO_PATH` 不一定是永久结果：区块加载后搜索会自动重试。方块被放置/挖掘造成的变化不会自动触发重试，见[限制](#9-限制与注意事项)。
+`NO_PATH` 不一定是永久结果：区块加载后搜索会自动重试。方块被放置/挖掘造成的变化不会自动触发重试，见[限制](#10-限制与注意事项)。
 
 ---
 
@@ -540,27 +543,123 @@ API 请求本身是静默的，不会发送这些聊天消息；消息只属于 
 
 ---
 
-## 9. 限制与注意事项
+## 9. 自动行走 PathWalker
+
+### 9.1 基本信息
+
+- 分类：`MACRO`
+- 默认关闭
+- 通过指令设置目标并自动开启：
+
+```text
+/ja walk <x> <y> <z>
+/ja walk clear
+/ja walk
+```
+
+坐标同样支持 `~` / `~offset` 相对玩家脚部：
+
+```text
+/ja walk ~ ~ ~20
+```
+
+`/ja walk` 使用自己的 `PathRequest`，不会改变 `PathFinding` 渲染器的目标。需要同时看到路径时，可以另外使用 `/ja path` 或手动开启 `PathFinding` 模块。
+
+### 9.2 工作原理
+
+每个客户端 tick：
+
+1. 读取当前目标，创建或复用 `PathRequest`。
+2. 使用 `PathFinding` 模块的设置快照作为搜索参数。
+3. 调用 `PathRequest.tick()` 增量搜索。
+4. 从 `waypoints()` 中取约 `lookAhead` 距离处的点作为瞄准点。
+5. 通过 `RotationManager` 转向该点。
+6. 朝向与路径方向夹角小于 `yawTolerance` 后，通过 `KeyMapping` 注入前进/跳跃/冲刺。
+
+行为要点：
+
+- **只跟随已知路径**：`PARTIAL` 时走到前沿点后暂停，等待区块加载和路径延长，不会沿虚线估计段行走。
+- **持续重规划**：D* Lite 每 tick 根据玩家当前位置更新起点，偏离路径后会自动修正。
+- **到达判定**：玩家与最后一个 waypoint 的距离小于 `arriveDistance` 时视为到达。
+- **跳跃**：路径附近存在高于玩家脚部 0.6 格以上的 waypoint 时按下跳跃键。
+- **输入恢复**：暂停或停止时会恢复前进/跳跃/冲刺键在接管前的按下状态。
+- **设置生效**：`PathFinding` 的 Search/Optimization 设置变化会立即重建请求；`terrainRefresh` 大于 0 时还会定期重建请求以拾取方块变化（重建期间会短暂停止，默认关闭）。
+
+### 9.3 模块设置
+
+**Movement**
+
+| 设置 | 默认 | 范围 | 说明 |
+|---|---:|---:|---|
+| Look Ahead | 2.0 | 1.0–4.0 | 沿路径瞄准的前视距离 |
+| Arrive Distance | 0.8 | 0.3–2.0 | 距最后一个 waypoint 多近算到达 |
+| Rotation Speed | 1.0 | 0.2–3.0 | `RotationManager` 速度倍率 |
+| Smooth Rotation | false | — | 使用普通平滑瞄准；关闭时使用紧急瞄准 |
+| Yaw Tolerance | 30 | 10–60 | 视角偏差小于该角度才前进 |
+| Sprint | true | — | 路径较长且视角对齐时冲刺 |
+| Jump | true | — | 路径需要上台阶时跳跃 |
+
+**Safety**
+
+| 设置 | 默认 | 范围 | 说明 |
+|---|---:|---:|---|
+| Cancel On Manual Input | true | — | 按下 S/A/D/Shift 时停止 |
+| Auto Disabled | true | — | 切换世界时自动禁用模块 |
+| Stuck Timeout (ms) | 1000 | 200–5000 | 多久没有位移后尝试恢复 |
+| Terrain Refresh (ms) | 0 | 0–10000 | 定期重建路径请求；0 关闭（重建期间会短暂停止） |
+
+### 9.4 暂停与恢复
+
+以下情况会释放按键并暂停移动，但保留目标和搜索请求：
+
+- 打开了任意 GUI 界面；
+- 玩家在载具上、飞行、鞘翅滑翔、旁观、死亡、睡觉；
+- 玩家在水中或岩浆中；
+- 正在旋转且视角偏差超过 `yawTolerance`；
+- `PARTIAL` 已到达前沿点；
+- 暂时没有路径或搜索尚未产生 waypoint。
+
+手动按下 S/A/D/Shift 时默认会取消目标并停止；切换世界时默认自动禁用模块。卡住时依次尝试：跳跃 → 重建请求（最多两次）→ 停止并提示。
+
+### 9.5 消息
+
+`msg.walk.*`：
+
+- 用法、目标设置/清除、坐标错误、不在世界中
+
+`msg.pathwalker.*`：
+
+- 启用/禁用、到达、手动输入取消、卡住
+- 无路径、目标太远、目标不可达
+- 世界切换
+
+---
+
+## 10. 限制与注意事项
 
 1. **仅客户端**：所有 API 和渲染必须在客户端线程调用。
 2. **起点固定为本地玩家**：高层 API 不支持任意起点；需要时使用低层 `BlockPathGraph` + `DStarLite`。
 3. **只搜索已加载区块**：未加载区域通过前沿 + 虚线估计表示，不参与真实寻路。
 4. **不自动刷新方块变化**：挖掘/放置方块后，`PathRequest` 的图缓存可能仍是旧的。需要重建请求或等待区块卸载/重载。
 5. **不支持门、活板门交互**：关闭的门会当作阻挡。
-6. **不支持爬梯、游泳、鞘翅、载具寻路**：这些状态需要调用方暂停/停止。
+6. **不支持爬梯、游泳、鞘翅、载具寻路**：`PathWalker` 遇到这些状态会暂停移动。
 7. **不支持 2 格水平跳跃**：例如跳过 1 格宽缺口；只有垂直台阶/下落。
 8. **地板范围**：顶面低于 0.5 的地毯/薄雪、高于 1.0 的栅栏/墙不作为地板。
 9. **粘液块**：不作为地板，节点不会落在粘液块上；路径会绕行。
 10. **Jump Boost 高度是保守估算**：没有检查跳跃轨迹上的低天花板。
-11. **切换世界会清空目标**：需要重新设置。
+11. **切换世界会清空目标**：API 请求回到 `IDLE`；`PathWalker` 默认自动禁用，需要重新 `/ja walk`。
 12. **多请求需要 close()**：每个请求都持有自己的图缓存。
 13. **一次性 `findPath` 可能返回 `SEARCHING`**：长路径请使用 `PathRequest`。
-14. **旋转不属于寻路 API**：路径只提供 waypoint；视角/移动需要调用方自己处理。
-15. **模块与 API 相互独立**：`/ja path` 只影响 DEBUG 渲染器，不会影响 `Pathfinding.request` 的目标。
+14. **旋转不属于寻路 API**：路径只提供 waypoint；`PathWalker` 通过 `RotationManager` 处理视角，其他调用方需要自己实现。
+15. **模块与 API 相互独立**：`/ja path` 只影响 DEBUG 渲染器；`PathWalker` 使用自己的请求和 `PathFinding` 的设置快照，但不会改变渲染器目标。
+16. **`PathWalker` 只注入前进/跳跃/冲刺键**：不注入左右平移，靠转向对准 waypoint；不会开门、使用物品或与方块交互。
+17. **按键注入会覆盖原版按键状态**：暂停/停止时会尽量恢复接管前的状态，但接管期间玩家手动按下的同一按键可能被覆盖。
+18. **跳跃是单次按键**：没有检查空中轨迹、低天花板或落地位置，复杂地形仍可能卡住并触发恢复逻辑。
+19. **目标不会持久化**：`PathWalker` 的目标只保存在内存中，重启客户端或切换世界后需要重新 `/ja walk`。
 
 ---
 
-## 10. 常见问题
+## 11. 常见问题
 
 ### 为什么提示 `No path`，但我看得到绕路？
 
@@ -602,11 +701,15 @@ API 请求本身是静默的，不会发送这些聊天消息；消息只属于 
 
 ### 能否自动行走？
 
-当前版本不包含自动行走，只计算和渲染路径。移动控制需要基于 `PathResult.waypoints()` 由调用方实现。
+可以。使用 `/ja walk <x> <y> <z>` 设置目标，`PathWalker` 会自动开启并沿已知路径行走。它只走到已知路径的前沿点，不会沿未加载区块的虚线行走。若只想查看路径，使用 `/ja path`。
+
+### 自动行走为什么在悬崖边停下？
+
+`PathWalker` 只跟随 `waypoints()`。`PARTIAL` 表示前方进入未加载区块，虚线只是估计，不会被执行；等区块加载、前沿推进后会自动继续。
 
 ---
 
-## 11. 文件索引
+## 12. 文件索引
 
 | 文件 | 作用 |
 |---|---|
@@ -622,4 +725,5 @@ API 请求本身是静默的，不会发送这些聊天消息；消息只属于 
 | `pathfinding/PathPlanner.java` | 会话、前沿、缓存、渲染数据 |
 | `pathfinding/PathEvents.java` | 全局区块/世界事件 |
 | `module/modules/debug/PathFinding.java` | DEBUG 模块/渲染 |
-| `command/CommandManager.java` | `/ja path` 指令 |
+| `module/modules/macro/PathWalker.java` | MACRO 自动行走模块 |
+| `command/CommandManager.java` | `/ja path` 与 `/ja walk` 指令 |

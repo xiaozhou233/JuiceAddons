@@ -8,6 +8,7 @@ import cn.xiaozhou233.juiceaddons.module.modules.debug.Test;
 import cn.xiaozhou233.juiceaddons.module.modules.macro.AutoFish;
 import cn.xiaozhou233.juiceaddons.module.modules.macro.HideonleafCatch;
 import cn.xiaozhou233.juiceaddons.module.modules.macro.Nuker;
+import cn.xiaozhou233.juiceaddons.module.modules.macro.PathWalker;
 import cn.xiaozhou233.juiceaddons.module.modules.misc.IRC;
 import cn.xiaozhou233.juiceaddons.module.modules.render.*;
 import cn.xiaozhou233.juiceaddons.module.setting.Setting;
@@ -46,6 +47,7 @@ public final class ModuleManager {
         register(new AutoFish());
         register(new Nuker());
         register(new HideonleafCatch());
+        register(new PathWalker());
         register(new IRC());
         register(new Test());
         register(new PathFinding());

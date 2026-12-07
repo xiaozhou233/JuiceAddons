@@ -186,7 +186,12 @@ public class PathFinding extends Module {
 
     @Override
     public void tick() {
-        PathPlanner.get().tick(this.isEnabled(), new PathSettings(
+        PathPlanner.get().tick(this.isEnabled(), this.settingsSnapshot());
+    }
+
+    /** Current path search options, shared with modules such as PathWalker. */
+    public PathSettings settingsSnapshot() {
+        return new PathSettings(
                 (int) Math.round(this.searchRadius.get()),
                 (int) Math.round(this.maxTargetDistance.get()),
                 (int) Math.round(this.maxFall.get()),
@@ -199,7 +204,7 @@ public class PathFinding extends Module {
                 this.clearanceWeight.get(),
                 this.estimateThroughUnknown.get(),
                 (int) Math.round(this.maxUnknownDistance.get())
-        ));
+        );
     }
 
     @Override

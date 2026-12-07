@@ -15,7 +15,7 @@ For setup instructions, please see the [Fabric Documentation page](https://docs.
 
 ## Documentation
 
-- [Pathfinding](docs/pathfinding.md) — D* Lite / Theta* search, unloaded-chunk estimation, debug rendering and the public API.
+- [Pathfinding](docs/pathfinding.md) — D* Lite / Theta* search, unloaded-chunk estimation, debug rendering, auto-walk with `/ja walk`, and the public API.
 
 ## License
 
