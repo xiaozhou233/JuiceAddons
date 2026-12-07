@@ -1,8 +1,11 @@
 package cn.xiaozhou233.juiceaddons.command;
 
 import cn.xiaozhou233.juiceaddons.JuiceAddons;
+import cn.xiaozhou233.juiceaddons.module.ModuleManager;
+import cn.xiaozhou233.juiceaddons.module.modules.debug.PathFinding;
 import cn.xiaozhou233.juiceaddons.module.modules.misc.IRC;
 import cn.xiaozhou233.juiceaddons.network.IrcClient;
+import cn.xiaozhou233.juiceaddons.pathfinding.PathPlanner;
 import cn.xiaozhou233.juiceaddons.ui.accountswitcher.AccountSwitcherScreen;
 import cn.xiaozhou233.juiceaddons.ui.clickgui.ClickGUIScreen;
 import cn.xiaozhou233.juiceaddons.util.Lang;
@@ -13,6 +16,8 @@ import com.mojang.brigadier.context.CommandContext;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 
 public class CommandManager {
@@ -23,10 +28,20 @@ public class CommandManager {
             var accounts = ClientCommands.literal("accounts")
                     .executes(CommandManager::openAccounts);
 
+            var path = ClientCommands.literal("path")
+                    .executes(CommandManager::pathUsage)
+                    .then(ClientCommands.literal("clear")
+                            .executes(CommandManager::clearPath))
+                    .then(ClientCommands.argument("x", StringArgumentType.word())
+                            .then(ClientCommands.argument("y", StringArgumentType.word())
+                                    .then(ClientCommands.argument("z", StringArgumentType.word())
+                                            .executes(CommandManager::setPathTarget))));
+
             var main = dispatcher.register(
                     ClientCommands.literal("juiceaddons")
                             .executes(CommandManager::execute)
                             .then(accounts)
+                            .then(path)
             );
 
             dispatcher.register(
@@ -57,6 +72,75 @@ public class CommandManager {
     private static int openAccounts(CommandContext<FabricClientCommandSource> context) {
         JuiceAddons.setPendingScreen(new AccountSwitcherScreen(new ClickGUIScreen()));
         return Command.SINGLE_SUCCESS;
+    }
+
+    private static int pathUsage(CommandContext<FabricClientCommandSource> context) {
+        context.getSource().sendFeedback(Component.literal(Prefix.PREFIX
+                + Lang.tr("msg.path.usage",
+                "[Path] Usage: /ja path <x> <y> <z> | /ja path clear  (~ for relative coordinates)")));
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private static int clearPath(CommandContext<FabricClientCommandSource> context) {
+        PathPlanner.get().clearTarget();
+        context.getSource().sendFeedback(Component.literal(Prefix.PREFIX
+                + Lang.tr("msg.path.target_cleared", "[Path] Target cleared.")));
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private static int setPathTarget(CommandContext<FabricClientCommandSource> context) {
+        FabricClientCommandSource source = context.getSource();
+        LocalPlayer player = source.getPlayer();
+
+        if (player == null) {
+            source.sendError(Component.literal(Prefix.PREFIX
+                    + Lang.tr("msg.path.no_world", "[Path] Not in a world.")));
+            return 0;
+        }
+
+        double x;
+        double y;
+        double z;
+
+        try {
+            x = parseCoordinate(StringArgumentType.getString(context, "x"), player.getX());
+            y = parseCoordinate(StringArgumentType.getString(context, "y"), player.getY());
+            z = parseCoordinate(StringArgumentType.getString(context, "z"), player.getZ());
+        } catch (NumberFormatException exception) {
+            source.sendError(Component.literal(Prefix.PREFIX
+                    + Lang.tr("msg.path.invalid_coord", "[Path] Invalid coordinate.")));
+            return 0;
+        }
+
+        BlockPos target = BlockPos.containing(x, y, z);
+        PathPlanner.get().setTarget(target);
+        ModuleManager.setEnabled(PathFinding.class, true);
+
+        source.sendFeedback(Component.literal(Prefix.PREFIX
+                + Lang.tr("msg.path.target_set", "[Path] Target set to ({}, {}, {}).",
+                target.getX(), target.getY(), target.getZ())));
+        return Command.SINGLE_SUCCESS;
+    }
+
+    /** Parses an absolute coordinate or a {@code ~}/{@code ~offset} relative one. */
+    private static double parseCoordinate(String raw, double base) {
+        if (raw.startsWith("~")) {
+            if (raw.length() == 1) {
+                return base;
+            }
+
+            double offset = Double.parseDouble(raw.substring(1));
+            if (!Double.isFinite(offset)) {
+                throw new NumberFormatException(raw);
+            }
+            return base + offset;
+        }
+
+        double value = Double.parseDouble(raw);
+        if (!Double.isFinite(value)) {
+            throw new NumberFormatException(raw);
+        }
+        return value;
     }
 
     private static int ircUsage(CommandContext<FabricClientCommandSource> context) {

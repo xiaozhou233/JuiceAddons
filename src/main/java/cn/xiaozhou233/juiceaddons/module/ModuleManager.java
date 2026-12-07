@@ -3,6 +3,7 @@ package cn.xiaozhou233.juiceaddons.module;
 import cn.xiaozhou233.juiceaddons.JuiceAddons;
 import cn.xiaozhou233.juiceaddons.config.GuiConfig;
 import cn.xiaozhou233.juiceaddons.config.JuiceConfig;
+import cn.xiaozhou233.juiceaddons.module.modules.debug.PathFinding;
 import cn.xiaozhou233.juiceaddons.module.modules.debug.Test;
 import cn.xiaozhou233.juiceaddons.module.modules.macro.AutoFish;
 import cn.xiaozhou233.juiceaddons.module.modules.macro.HideonleafCatch;
@@ -47,6 +48,7 @@ public final class ModuleManager {
         register(new HideonleafCatch());
         register(new IRC());
         register(new Test());
+        register(new PathFinding());
 
         for (Module module : MODULES) {
             module.loadSettings(JuiceConfig.get().modules.settingsFor(module.getName()));
