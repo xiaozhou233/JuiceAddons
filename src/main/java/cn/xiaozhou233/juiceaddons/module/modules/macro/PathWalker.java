@@ -435,9 +435,11 @@ public class PathWalker extends Module {
             return false;
         }
 
-        if (status == PathStatus.PARTIAL && this.atLastWaypoint(player, result)) {
+        if ((status == PathStatus.PARTIAL || status == PathStatus.SEARCHING)
+                && this.atLastWaypoint(player, result)) {
             // The known part ends here. Keep the request alive so chunks can
-            // load and the frontier can advance; do not follow the dashed line.
+            // load and the path can extend; do not follow the dashed line or
+            // an exhausted stale path.
             this.pauseWalking();
             return false;
         }

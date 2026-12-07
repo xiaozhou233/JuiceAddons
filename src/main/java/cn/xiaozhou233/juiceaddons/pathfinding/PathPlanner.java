@@ -10,6 +10,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
@@ -45,7 +46,8 @@ public final class PathPlanner {
     private static final int[] FRONTIER_LATERAL = {0, 2, -2, 4, -4, 8, -8};
     private static final int[] FRONTIER_SIGNS = {1, -1};
     private static final int FRONTIER_Y_RANGE = 4;
-    private static final int FRONTIER_REFRESH_TICKS = 10;
+    private static final int FRONTIER_REFRESH_TICKS = 5;
+    private static final double FRONTIER_REFRESH_DISTANCE = 8.0D;
 
     private static final int MAX_WAYPOINTS = 4096;
     private static final int MAX_RENDERED_NODES = 512;
@@ -85,7 +87,7 @@ public final class PathPlanner {
 
     private long seenLevelEpoch;
     private long seenLoadEpoch;
-    private long seenUnloadEpoch;
+    private long seenUnloadSequence;
 
     /**
      * Creates an independent planner instance.
@@ -98,7 +100,7 @@ public final class PathPlanner {
         this.silent = silent;
         this.seenLevelEpoch = PathEvents.levelEpoch();
         this.seenLoadEpoch = PathEvents.chunkLoadEpoch();
-        this.seenUnloadEpoch = PathEvents.chunkUnloadEpoch();
+        this.seenUnloadSequence = PathEvents.chunkEventSequence();
     }
 
     public static PathPlanner get() {
@@ -204,6 +206,7 @@ public final class PathPlanner {
             this.resetAll();
             this.level = currentLevel;
             this.seenLevelEpoch = levelEpoch;
+            this.seenUnloadSequence = PathEvents.chunkEventSequence();
 
             // A newly created API request may set its target before the first
             // tick. Preserve it on the initial level binding; only a real level
@@ -213,16 +216,21 @@ public final class PathPlanner {
             }
         }
 
-        long unloadEpoch = PathEvents.chunkUnloadEpoch();
-        if (unloadEpoch != this.seenUnloadEpoch) {
-            this.seenUnloadEpoch = unloadEpoch;
+        long unloadSequence = PathEvents.chunkEventSequence();
+        if (unloadSequence != this.seenUnloadSequence) {
+            List<PathEvents.ChunkEvent> unloads = PathEvents.unloadsAfter(this.seenUnloadSequence);
+            this.seenUnloadSequence = unloadSequence;
 
-            if (this.graph != null) {
-                this.graph.clearCache();
+            for (PathEvents.ChunkEvent event : unloads) {
+                if (this.graph != null) {
+                    this.graph.invalidateChunk(new ChunkPos(event.x(), event.z()));
+                }
+
+                if (this.isUnloadRelevant(event, player)) {
+                    this.chunkDirty = true;
+                    this.chunkDirtyAt = PathEvents.lastChunkEventAt();
+                }
             }
-
-            this.chunkDirty = true;
-            this.chunkDirtyAt = PathEvents.lastChunkEventAt();
         }
 
         long loadEpoch = PathEvents.chunkLoadEpoch();
@@ -258,9 +266,9 @@ public final class PathPlanner {
 
         BlockPos start = this.feetNode(player);
         if (start == null) {
-            // The player is standing on an unwalkable surface (for example a
-            // wide slime platform). Discard the old search state without
-            // resetting the status, so the message is not repeated every tick.
+            // The player is standing on an unwalkable surface. Discard the old
+            // search state without resetting the status, so the message is not
+            // repeated every tick.
             this.search = null;
             this.searchGoal = Long.MIN_VALUE;
             this.searchStart = Long.MIN_VALUE;
@@ -312,8 +320,7 @@ public final class PathPlanner {
 
             this.frontierMode = true;
 
-            if (this.lastFrontier == null || this.frontierRefreshCounter++ >= FRONTIER_REFRESH_TICKS) {
-                this.frontierRefreshCounter = 0;
+            if (this.shouldRefreshFrontier(player)) {
                 BlockPos frontier = this.findFrontier(probe, player.position(), this.target);
                 if (frontier != null) {
                     this.lastFrontier = frontier;
@@ -402,7 +409,11 @@ public final class PathPlanner {
         if (this.search == null
                 || goalNode != this.searchGoal
                 || !this.graph.contains(startNode)) {
-            this.startSearch(start, goal);
+            boolean keepPath = this.search != null
+                    && goalNode != this.searchGoal
+                    && this.graph.contains(startNode)
+                    && !this.waypoints.isEmpty();
+            this.startSearch(start, goal, keepPath);
             return;
         }
 
@@ -423,6 +434,10 @@ public final class PathPlanner {
     }
 
     private void startSearch(BlockPos start, BlockPos goal) {
+        this.startSearch(start, goal, false);
+    }
+
+    private void startSearch(BlockPos start, BlockPos goal, boolean keepPath) {
         this.setSessionBounds(start, goal);
         this.search = new DStarLite(this.graph);
         this.search.reset(start.asLong(), goal.asLong());
@@ -430,8 +445,17 @@ public final class PathPlanner {
         this.searchStart = start.asLong();
         this.lastSearchRevision = Long.MIN_VALUE;
         this.lastExpandedRevision = Long.MIN_VALUE;
-        this.lastRawPath = List.of();
-        this.clearRenderPath();
+
+        if (keepPath) {
+            // Keep following the previous path while the new goal is searched.
+            // This avoids a full stop whenever the unloaded-chunk frontier or
+            // the resolved target changes.
+            this.expandedNodes.clear();
+        } else {
+            this.lastRawPath = List.of();
+            this.clearRenderPath();
+        }
+
         this.currentGoal = goal;
         this.status = PathStatus.SEARCHING;
     }
@@ -511,6 +535,40 @@ public final class PathPlanner {
     // ------------------------------------------------------------------
     // Player / target / frontier helpers
     // ------------------------------------------------------------------
+
+    /**
+     * The frontier is a stable goal, not a value that should advance every few
+     * ticks. Moving it too often restarts D* Lite and makes a long walker
+     * stop-and-go; only advance it when it becomes invalid or the player gets
+     * close enough that the next frontier is actually useful.
+     */
+    private boolean shouldRefreshFrontier(LocalPlayer player) {
+        if (this.lastFrontier == null || !this.graph.isStandable(this.lastFrontier)) {
+            this.frontierRefreshCounter = 0;
+            return true;
+        }
+
+        Vec3 playerPos = player.position();
+        Vec3 toFrontier = Vec3.atBottomCenterOf(this.lastFrontier).subtract(playerPos);
+        Vec3 toTarget = Vec3.atBottomCenterOf(this.target).subtract(playerPos);
+
+        boolean near = toFrontier.lengthSqr()
+                <= FRONTIER_REFRESH_DISTANCE * FRONTIER_REFRESH_DISTANCE;
+        boolean behind = toFrontier.lengthSqr() > 4.0D
+                && toTarget.lengthSqr() > 1.0E-4D
+                && toFrontier.normalize().dot(toTarget.normalize()) < -0.1D;
+
+        if (!near && !behind) {
+            return false;
+        }
+
+        if (this.frontierRefreshCounter++ < FRONTIER_REFRESH_TICKS) {
+            return false;
+        }
+
+        this.frontierRefreshCounter = 0;
+        return true;
+    }
 
     private BlockPos feetNode(LocalPlayer player) {
         BlockPos base = player.onGround()
@@ -678,6 +736,57 @@ public final class PathPlanner {
 
     private boolean isChunkLoaded(int blockX, int blockZ) {
         return this.level != null && this.level.hasChunk(blockX >> 4, blockZ >> 4);
+    }
+
+    /**
+     * True when the unloaded chunk can affect the remaining plan. Chunks that
+     * unload behind the player are irrelevant and must not wipe a valid path.
+     */
+    private boolean isUnloadRelevant(PathEvents.ChunkEvent event, LocalPlayer player) {
+        if (isInChunk(this.currentGoal, event) || isInChunk(this.lastFrontier, event)) {
+            return true;
+        }
+
+        if (!this.frontierMode && isInChunk(this.target, event)) {
+            return true;
+        }
+
+        if (player == null || this.lastRawPath.isEmpty()) {
+            return false;
+        }
+
+        Vec3 playerPos = player.position();
+        Vec3 toTarget = this.target == null
+                ? Vec3.ZERO
+                : Vec3.atBottomCenterOf(this.target).subtract(playerPos);
+        boolean hasTargetDirection = toTarget.lengthSqr() > 1.0E-4D;
+
+        for (long node : this.lastRawPath) {
+            BlockPos pos = BlockPos.of(node);
+            if ((pos.getX() >> 4) != event.x() || (pos.getZ() >> 4) != event.z()) {
+                continue;
+            }
+
+            Vec3 toNode = Vec3.atBottomCenterOf(pos).subtract(playerPos);
+            if (toNode.lengthSqr() <= 4.0D) {
+                return true;
+            }
+
+            if (hasTargetDirection) {
+                double dot = toNode.normalize().dot(toTarget.normalize());
+                if (dot > -0.1D) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static boolean isInChunk(BlockPos pos, PathEvents.ChunkEvent event) {
+        return pos != null
+                && (pos.getX() >> 4) == event.x()
+                && (pos.getZ() >> 4) == event.z();
     }
 
     // ------------------------------------------------------------------

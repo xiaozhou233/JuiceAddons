@@ -10,7 +10,6 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -41,6 +40,9 @@ public final class BlockPathGraph implements PathGraph {
     private static final double MAX_FLOOR_TOP = 1.0D + 1.0E-6D;
     private static final double HEIGHT_EPSILON = 1.0E-6D;
     private static final double JUMP_SAFETY_MARGIN = 0.05D;
+    private static final double PLAYER_HEIGHT = 1.8D;
+    private static final double AUTO_STEP_HEIGHT = 0.6D;
+    private static final int MAX_HEADROOM_SCAN = 8;
     private static final int MAX_CACHE = 200_000;
     private static final double LOS_SAMPLE = 0.25D;
     private static final int MAX_LOS_SAMPLES = 1024;
@@ -286,8 +288,12 @@ public final class BlockPathGraph implements PathGraph {
         double vertical = feetHeight(bKey) - feetHeight(aKey);
 
         // Theta* must not smooth a staircase into a fall deeper than the graph
-        // allows, nor into a climb the player cannot step up.
-        if (vertical > this.maxStepUp || vertical < -this.settings.maxFall()) {
+        // allows, nor into a climb the player cannot step up. Upward shortcuts
+        // higher than a vanilla auto-step are rejected entirely: drawing a
+        // straight line over a jump would cut through the step and hide
+        // whether the take-off has enough ceiling clearance.
+        if (vertical > AUTO_STEP_HEIGHT + HEIGHT_EPSILON
+                || vertical < -this.settings.maxFall()) {
             return false;
         }
 
@@ -364,10 +370,6 @@ public final class BlockPathGraph implements PathGraph {
         }
 
         BlockState floorState = this.level.getBlockState(floor);
-        if (floorState.is(Blocks.SLIME_BLOCK)) {
-            return NodeInfo.INVALID;
-        }
-
         VoxelShape shape = floorState.getCollisionShape(this.level, floor);
         if (shape.isEmpty()) {
             return NodeInfo.INVALID;
@@ -379,11 +381,32 @@ public final class BlockPathGraph implements PathGraph {
         }
 
         double feetOffset = top - 1.0D;
+        double headroom = this.computeHeadroom(pos, feetOffset);
         int clearance = this.settings.clearanceField()
                 ? computeClearance(pos)
                 : this.settings.clearanceRadius();
 
-        return new NodeInfo(true, clearance, feetOffset);
+        return new NodeInfo(true, clearance, feetOffset, headroom);
+    }
+
+    /**
+     * Height of clear, passable space above a node's actual feet. The player is
+     * 1.8 blocks tall, so a jump to a {@code delta}-block-high step needs
+     * {@code delta + 1.8} blocks of headroom. Nodes keep this value cached so
+     * edge checks do not rescan the column.
+     */
+    private double computeHeadroom(BlockPos pos, double feetOffset) {
+        int passable = 0;
+
+        for (int offset = 0; offset < MAX_HEADROOM_SCAN; offset++) {
+            BlockPos body = pos.above(offset);
+            if (!isKnown(body) || !isPassable(this.level.getBlockState(body), body)) {
+                break;
+            }
+            passable++;
+        }
+
+        return passable - feetOffset;
     }
 
     private boolean isPassable(BlockState state, BlockPos pos) {
@@ -495,6 +518,15 @@ public final class BlockPathGraph implements PathGraph {
             return false;
         }
 
+        if (actualDelta > AUTO_STEP_HEIGHT + HEIGHT_EPSILON
+                && fromInfo.headroom() + HEIGHT_EPSILON
+                < actualDelta + PLAYER_HEIGHT) {
+            // The player would hit a ceiling before clearing the step. Normal
+            // node checks only guarantee two blocks of standing room; a jump
+            // needs the whole body to rise above the take-off point.
+            return false;
+        }
+
         if (actualDelta < -HEIGHT_EPSILON) {
             // The player's body must fit through the whole fall column.
             for (int y = to.getY(); y <= from.getY() + 1; y++) {
@@ -528,7 +560,7 @@ public final class BlockPathGraph implements PathGraph {
         );
     }
 
-    private record NodeInfo(boolean standable, int clearance, double feetOffset) {
-        private static final NodeInfo INVALID = new NodeInfo(false, 0, 0.0D);
+    private record NodeInfo(boolean standable, int clearance, double feetOffset, double headroom) {
+        private static final NodeInfo INVALID = new NodeInfo(false, 0, 0.0D, 0.0D);
     }
 }

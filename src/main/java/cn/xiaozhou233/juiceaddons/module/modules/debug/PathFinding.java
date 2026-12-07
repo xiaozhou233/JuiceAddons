@@ -34,6 +34,7 @@ public class PathFinding extends Module {
     private static final float FRONTIER_SIZE = 5.0F;
     private static final int MAX_RENDERED_NODES = 512;
     private static final int MAX_DASHES = 256;
+    private static final double VERTICAL_SEGMENT_THRESHOLD = 0.6D;
 
     private final BooleanSetting renderPath = addSetting(new BooleanSetting(
             "renderPath",
@@ -229,8 +230,7 @@ public class PathFinding extends Module {
 
             List<Vec3> points = planner.getWaypoints();
             for (int index = 0; index + 1 < points.size(); index++) {
-                Gizmos.line(points.get(index), points.get(index + 1), PATH_COLOR, width)
-                        .setAlwaysOnTop();
+                drawPathSegment(points.get(index), points.get(index + 1), width);
             }
 
             List<Vec3> unknown = planner.getUnknownSegment();
@@ -265,6 +265,27 @@ public class PathFinding extends Module {
         } catch (Exception exception) {
             JuiceAddons.LOGGER.error("PathFinding failed to submit gizmos", exception);
         }
+    }
+
+    /**
+     * Straight segments are fine for walking. Jumps and falls are drawn as an
+     * L so the line does not cut through the step/cliff the player has to jump
+     * over or drop down.
+     */
+    private static void drawPathSegment(Vec3 from, Vec3 to, float width) {
+        double dy = to.y - from.y;
+
+        if (Math.abs(dy) <= VERTICAL_SEGMENT_THRESHOLD) {
+            Gizmos.line(from, to, PATH_COLOR, width).setAlwaysOnTop();
+            return;
+        }
+
+        Vec3 corner = dy > 0.0D
+                ? new Vec3(from.x, to.y, from.z)
+                : new Vec3(to.x, from.y, to.z);
+
+        Gizmos.line(from, corner, PATH_COLOR, width).setAlwaysOnTop();
+        Gizmos.line(corner, to, PATH_COLOR, width).setAlwaysOnTop();
     }
 
     private static void drawDashed(Vec3 from, Vec3 to, int color, float width) {
