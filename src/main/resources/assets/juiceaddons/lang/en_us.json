@@ -287,6 +287,8 @@
   "setting.pathfinding.estimateThroughUnknown.name": "Estimate Through Unknown",
   "setting.pathfinding.lineWidth.desc": "Width of the drawn path line.",
   "setting.pathfinding.lineWidth.name": "Line Width",
+  "setting.pathfinding.jumpHeight.desc": "Maximum climbable height; 0 = automatic from vanilla / Jump Boost.",
+  "setting.pathfinding.jumpHeight.name": "Jump Height",
   "setting.pathfinding.maxFall.desc": "Maximum blocks the path may drop down in one step.",
   "setting.pathfinding.maxFall.name": "Max Fall",
   "setting.pathfinding.maxTargetDistance.desc": "Targets farther than this are rejected.",

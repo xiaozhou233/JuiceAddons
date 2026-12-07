@@ -23,7 +23,8 @@ public record PathSettings(
         int clearanceRadius,
         double clearanceWeight,
         boolean estimateThroughUnknown,
-        int maxUnknownDistance
+        int maxUnknownDistance,
+        double jumpHeight
 ) {
 
     public PathSettings {
@@ -34,6 +35,7 @@ public record PathSettings(
         clearanceRadius = clamp(clearanceRadius, 1, 4);
         clearanceWeight = clamp(clearanceWeight, 0.0D, 1.0D);
         maxUnknownDistance = clamp(maxUnknownDistance, 0, 256);
+        jumpHeight = clamp(jumpHeight, 0.0D, 8.0D);
     }
 
     public static PathSettings defaults() {
@@ -65,6 +67,7 @@ public record PathSettings(
         private double clearanceWeight = 0.5D;
         private boolean estimateThroughUnknown = true;
         private int maxUnknownDistance = 96;
+        private double jumpHeight = 0.0D;
 
         private Builder() {
         }
@@ -129,6 +132,11 @@ public record PathSettings(
             return this;
         }
 
+        public Builder jumpHeight(double value) {
+            this.jumpHeight = clamp(value, 0.0D, 8.0D);
+            return this;
+        }
+
         public PathSettings build() {
             return new PathSettings(
                     this.searchRadius,
@@ -142,7 +150,8 @@ public record PathSettings(
                     this.clearanceRadius,
                     this.clearanceWeight,
                     this.estimateThroughUnknown,
-                    this.maxUnknownDistance
+                    this.maxUnknownDistance,
+                    this.jumpHeight
             );
         }
 

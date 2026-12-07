@@ -291,7 +291,7 @@ public final class PathPlanner {
             this.resetSearch();
         }
 
-        if (this.graph.updatePlayerAbilities(player, this.settings.useJumpBoost())) {
+        if (this.graph.updatePlayerAbilities(player)) {
             this.resetSearch();
         }
 

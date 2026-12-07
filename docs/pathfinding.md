@@ -140,6 +140,7 @@ PathSettings settings = Pathfinding.options()
         .searchRadius(64)
         .maxTargetDistance(256)
         .maxFall(3)
+        .jumpHeight(1.5)
         .useJumpBoost(true)
         .thetaSmoothing(true)
         .roadGuidance(true)
@@ -236,6 +237,7 @@ public record PathResult(
 | `clearanceWeight` | 0.5 | 0–1 | 贴墙/狭窄通道的额外成本权重 |
 | `estimateThroughUnknown` | true | — | 是否允许未加载区块的前沿 + 虚线估计 |
 | `maxUnknownDistance` | 96 | 0–256 | 虚线估计段的最大 3D 距离 |
+| `jumpHeight` | 0（自动） | 0–8 | 手动的最大可攀爬高度；0 表示按原版 / Jump Boost 自动计算 |
 
 这些默认值与 DEBUG `PathFinding` 模块的默认设置一致，但 API 与模块是独立的：修改模块 GUI 不会自动影响已经创建的 API 请求。
 
@@ -396,6 +398,8 @@ cost  = base + 1.2 * |实际高度差|
 
 效果获得/消失时，搜索会自动重置并使用新的高度。
 
+如果服务器或模组修改了跳跃物理，可以在 `PathFinding` 的 `Jump Height` 中手动填写最大可攀爬高度（0 表示自动）。该值也会被 `PathWalker` 和公共 API 的 `PathSettings.jumpHeight(...)` 使用。
+
 ### 6.5 D* Lite
 
 - 增量维护 `g` / `rhs` 和优先队列。
@@ -507,6 +511,7 @@ API 返回值：
 | Search Radius | 32 | 搜索横向余量 8–128 |
 | Max Target Distance | 256 | 目标距离上限 32–512 |
 | Max Fall | 3 | 单步最大下落 0–4 |
+| Jump Height | 0（自动） | 最大可攀爬高度 0–8；0 表示按原版 / Jump Boost 自动计算 |
 | Use Jump Boost | true | 使用跳跃提升提高可攀爬高度 |
 | Estimate Through Unknown | true | 是否绘制前沿后的虚线估计 |
 | Max Unknown Distance | 96 | 虚线估计最大距离 0–256 |

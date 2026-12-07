@@ -287,6 +287,8 @@
   "setting.pathfinding.estimateThroughUnknown.name": "未加载区块估计",
   "setting.pathfinding.lineWidth.desc": "路径线的宽度。",
   "setting.pathfinding.lineWidth.name": "线宽",
+  "setting.pathfinding.jumpHeight.desc": "最大可攀爬高度；0 表示按原版 / 跳跃提升自动计算。",
+  "setting.pathfinding.jumpHeight.name": "跳跃高度",
   "setting.pathfinding.maxFall.desc": "路径单步允许下落的最大格数。",
   "setting.pathfinding.maxFall.name": "最大下落",
   "setting.pathfinding.maxTargetDistance.desc": "超过此距离的目标会被拒绝。",

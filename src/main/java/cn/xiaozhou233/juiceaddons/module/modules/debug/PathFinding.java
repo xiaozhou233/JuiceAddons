@@ -93,6 +93,17 @@ public class PathFinding extends Module {
             4
     ));
 
+    private final NumberSetting jumpHeight = addSetting(NumberSetting.decimal(
+            "jumpHeight",
+            "Jump Height",
+            "Maximum climbable height; 0 = automatic from vanilla / Jump Boost.",
+            "Search",
+            0.0D,
+            0.0D,
+            8.0D,
+            0.5D
+    ));
+
     private final BooleanSetting useJumpBoost = addSetting(new BooleanSetting(
             "useJumpBoost",
             "Use Jump Boost",
@@ -206,7 +217,8 @@ public class PathFinding extends Module {
                 (int) Math.round(this.clearanceRadius.get()),
                 this.clearanceWeight.get(),
                 this.estimateThroughUnknown.get(),
-                (int) Math.round(this.maxUnknownDistance.get())
+                (int) Math.round(this.maxUnknownDistance.get()),
+                this.jumpHeight.get()
         );
     }
 

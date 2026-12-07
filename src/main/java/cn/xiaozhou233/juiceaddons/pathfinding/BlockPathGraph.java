@@ -45,7 +45,7 @@ public final class BlockPathGraph implements PathGraph {
     private static final double JUMP_SAFETY_MARGIN = 0.05D;
     private static final double PLAYER_HEIGHT = 1.8D;
     private static final double AUTO_STEP_HEIGHT = 0.6D;
-    private static final int MAX_HEADROOM_SCAN = 8;
+    private static final int MAX_HEADROOM_SCAN = 10;
     private static final int MAX_CACHE = 200_000;
     private static final double LOS_SAMPLE = 0.25D;
     private static final int MAX_LOS_SAMPLES = 512;
@@ -127,16 +127,23 @@ public final class BlockPathGraph implements PathGraph {
     }
 
     /**
-     * Refreshes the climbable height from the player's Jump Boost effect.
-     * Returns true when the value changed and the search should restart.
+     * Refreshes the climbable height from the settings or the player's Jump
+     * Boost effect. A non-zero {@link PathSettings#jumpHeight()} overrides the
+     * vanilla/Jump Boost value, which is useful for servers or mods with
+     * custom jump physics. Returns true when the value changed and the search
+     * should restart.
      */
-    public boolean updatePlayerAbilities(LocalPlayer player, boolean useJumpBoost) {
-        double value = 1.0D;
+    public boolean updatePlayerAbilities(LocalPlayer player) {
+        double value = this.settings.jumpHeight();
 
-        if (useJumpBoost && player != null) {
-            MobEffectInstance effect = player.getEffect(MobEffects.JUMP_BOOST);
-            if (effect != null) {
-                value = jumpStepUp(effect.getAmplifier());
+        if (value <= 0.0D) {
+            value = 1.0D;
+
+            if (this.settings.useJumpBoost() && player != null) {
+                MobEffectInstance effect = player.getEffect(MobEffects.JUMP_BOOST);
+                if (effect != null) {
+                    value = jumpStepUp(effect.getAmplifier());
+                }
             }
         }
 
