@@ -10,6 +10,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -370,6 +371,10 @@ public final class BlockPathGraph implements PathGraph {
         }
 
         BlockState floorState = this.level.getBlockState(floor);
+        if (floorState.is(Blocks.SLIME_BLOCK)) {
+            return NodeInfo.INVALID;
+        }
+
         VoxelShape shape = floorState.getCollisionShape(this.level, floor);
         if (shape.isEmpty()) {
             return NodeInfo.INVALID;
