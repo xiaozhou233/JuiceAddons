@@ -36,8 +36,9 @@ public final class PathPlanner {
 
     private static final int TARGET_SCAN_XZ = 4;
     private static final int TARGET_SCAN_Y = 3;
-    private static final int START_SCAN_RADIUS = 8;
-    private static final int MAX_START_SCAN_DOWN = 32;
+    private static final int START_SCAN_RADIUS = 4;
+    private static final int MAX_START_SCAN_DOWN = 16;
+    private static final long START_SCAN_RETRY_NANOS = 500_000_000L;
 
     private static final int BOUNDS_BOOST_STEP = 32;
     private static final int MAX_BOUNDS_BOOST = 128;
@@ -79,11 +80,14 @@ public final class PathPlanner {
     private PathStatus status = PathStatus.IDLE;
     private boolean chunkDirty;
     private long chunkDirtyAt;
+    private boolean startScanFailed;
+    private long startScanRetryAt;
     private boolean estimatedNotified;
     private long lastNoPathMessageAt;
     private int boundsBoost;
     private long lastSearchRevision = Long.MIN_VALUE;
     private long lastExpandedRevision = Long.MIN_VALUE;
+    private boolean collectExpandedNodes;
 
     private long seenLevelEpoch;
     private long seenLoadEpoch;
@@ -118,6 +122,11 @@ public final class PathPlanner {
         this.target = target == null ? null : target.immutable();
         this.estimatedNotified = false;
         this.lastNoPathMessageAt = 0L;
+
+        if (this.graph != null) {
+            this.graph.clearCache();
+        }
+
         this.resetSearch();
     }
 
@@ -129,6 +138,10 @@ public final class PathPlanner {
     }
 
     public void requestReplan() {
+        if (this.graph != null) {
+            this.graph.clearCache();
+        }
+
         this.resetSearch();
     }
 
@@ -164,8 +177,8 @@ public final class PathPlanner {
                 this.target,
                 this.currentGoal,
                 this.frontierMode ? this.lastFrontier : null,
-                this.getWaypoints(),
-                this.getUnknownSegment(),
+                this.waypoints,
+                this.unknownSegment,
                 this.getPathCost()
         );
     }
@@ -180,6 +193,20 @@ public final class PathPlanner {
 
     public List<BlockPos> getExpandedNodes() {
         return List.copyOf(this.expandedNodes);
+    }
+
+    /**
+     * Enables collection of the (up to 512) expanded search nodes. Only the
+     * debug renderer needs these; API requests and PathWalker leave it off to
+     * avoid allocating hundreds of BlockPos objects on every search revision.
+     */
+    public void setCollectExpandedNodes(boolean collect) {
+        this.collectExpandedNodes = collect;
+
+        if (!collect) {
+            this.expandedNodes.clear();
+            this.lastExpandedRevision = Long.MIN_VALUE;
+        }
     }
 
     public Vec3 getFrontierMarker() {
@@ -217,12 +244,28 @@ public final class PathPlanner {
         }
 
         long unloadSequence = PathEvents.chunkEventSequence();
+        long loadEpoch = PathEvents.chunkLoadEpoch();
+
+        if (!enabled || currentLevel == null || player == null || this.target == null) {
+            // Do not keep caches or react to chunk events while there is no
+            // active path. Background unload invalidation used to run even when
+            // the module was off and could cause periodic client hitches.
+            this.graph = null;
+            this.resetSearch();
+            this.seenUnloadSequence = unloadSequence;
+            this.seenLoadEpoch = loadEpoch;
+            return;
+        }
+
         if (unloadSequence != this.seenUnloadSequence) {
             List<PathEvents.ChunkEvent> unloads = PathEvents.unloadsAfter(this.seenUnloadSequence);
             this.seenUnloadSequence = unloadSequence;
 
             for (PathEvents.ChunkEvent event : unloads) {
                 if (this.graph != null) {
+                    // Epoch-based invalidation is O(1); it only marks the
+                    // chunk's cached entries stale instead of scanning the
+                    // whole cache.
                     this.graph.invalidateChunk(new ChunkPos(event.x(), event.z()));
                 }
 
@@ -233,7 +276,6 @@ public final class PathPlanner {
             }
         }
 
-        long loadEpoch = PathEvents.chunkLoadEpoch();
         if (loadEpoch != this.seenLoadEpoch) {
             this.seenLoadEpoch = loadEpoch;
 
@@ -241,12 +283,6 @@ public final class PathPlanner {
                 this.chunkDirty = true;
                 this.chunkDirtyAt = PathEvents.lastChunkEventAt();
             }
-        }
-
-        if (!enabled || currentLevel == null || player == null || this.target == null) {
-            this.clearRenderPath();
-            this.status = PathStatus.IDLE;
-            return;
         }
 
         if (this.graph == null || !newSettings.equals(this.settings)) {
@@ -264,11 +300,21 @@ public final class PathPlanner {
             this.resetSearch();
         }
 
+        if (this.startScanFailed && System.nanoTime() < this.startScanRetryAt) {
+            // Standing on an unwalkable surface (for example a wide slime
+            // platform). Do not rescan thousands of blocks every tick.
+            this.setStatus(PathStatus.NO_PATH);
+            this.clearRenderPath();
+            return;
+        }
+
         BlockPos start = this.feetNode(player);
         if (start == null) {
             // The player is standing on an unwalkable surface. Discard the old
             // search state without resetting the status, so the message is not
             // repeated every tick.
+            this.startScanFailed = true;
+            this.startScanRetryAt = System.nanoTime() + START_SCAN_RETRY_NANOS;
             this.search = null;
             this.searchGoal = Long.MIN_VALUE;
             this.searchStart = Long.MIN_VALUE;
@@ -277,6 +323,8 @@ public final class PathPlanner {
             this.setStatus(PathStatus.NO_PATH);
             return;
         }
+
+        this.startScanFailed = false;
 
         double targetDistanceSqr = player.position()
                 .distanceToSqr(Vec3.atBottomCenterOf(this.target));
@@ -374,7 +422,7 @@ public final class PathPlanner {
                     this.lastRawPath = List.copyOf(rawPath);
 
                     List<Long> path = this.settings.thetaSmoothing()
-                            ? ThetaSmoother.smooth(rawPath, this.graph, 256)
+                            ? ThetaSmoother.smooth(rawPath, this.graph, 128)
                             : rawPath;
 
                     this.setWaypoints(path);
@@ -498,6 +546,8 @@ public final class PathPlanner {
         this.frontierRefreshCounter = 0;
         this.chunkDirty = false;
         this.boundsBoost = 0;
+        this.startScanFailed = false;
+        this.startScanRetryAt = 0L;
         this.waypoints.clear();
         this.unknownSegment.clear();
         this.expandedNodes.clear();
@@ -755,6 +805,27 @@ public final class PathPlanner {
             return false;
         }
 
+        // Cheap reject for unloads outside the start-target corridor. The
+        // search detour is bounded by searchRadius (at most 8 chunks), so a
+        // chunk farther outside this box cannot contain the remaining path.
+        if (this.target != null) {
+            BlockPos playerPos = player.blockPosition();
+            int playerChunkX = playerPos.getX() >> 4;
+            int playerChunkZ = playerPos.getZ() >> 4;
+            int targetChunkX = this.target.getX() >> 4;
+            int targetChunkZ = this.target.getZ() >> 4;
+            int margin = 9;
+            int minChunkX = Math.min(playerChunkX, targetChunkX) - margin;
+            int maxChunkX = Math.max(playerChunkX, targetChunkX) + margin;
+            int minChunkZ = Math.min(playerChunkZ, targetChunkZ) - margin;
+            int maxChunkZ = Math.max(playerChunkZ, targetChunkZ) + margin;
+
+            if (event.x() < minChunkX || event.x() > maxChunkX
+                    || event.z() < minChunkZ || event.z() > maxChunkZ) {
+                return false;
+            }
+        }
+
         Vec3 playerPos = player.position();
         Vec3 toTarget = this.target == null
                 ? Vec3.ZERO
@@ -815,6 +886,13 @@ public final class PathPlanner {
     }
 
     private void updateExpandedNodes() {
+        if (!this.collectExpandedNodes) {
+            if (!this.expandedNodes.isEmpty()) {
+                this.expandedNodes.clear();
+            }
+            return;
+        }
+
         if (this.search == null) {
             this.expandedNodes.clear();
             this.lastExpandedRevision = Long.MIN_VALUE;

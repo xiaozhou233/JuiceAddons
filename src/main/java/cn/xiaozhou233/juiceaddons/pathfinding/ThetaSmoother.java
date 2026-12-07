@@ -17,6 +17,8 @@ import java.util.List;
 @Environment(EnvType.CLIENT)
 public final class ThetaSmoother {
 
+    private static final long SMOOTH_BUDGET_NANOS = 2_000_000L;
+
     private ThetaSmoother() {
     }
 
@@ -28,6 +30,7 @@ public final class ThetaSmoother {
         List<Long> result = new ArrayList<>(path.size());
         result.add(path.get(0));
 
+        long deadline = System.nanoTime() + SMOOTH_BUDGET_NANOS;
         int index = 0;
         int checks = 0;
 
@@ -35,7 +38,7 @@ public final class ThetaSmoother {
             int next = path.size() - 1;
 
             while (next > index + 1) {
-                if (++checks > maxChecks) {
+                if (++checks > maxChecks || System.nanoTime() >= deadline) {
                     for (int remaining = index + 1; remaining < path.size(); remaining++) {
                         result.add(path.get(remaining));
                     }

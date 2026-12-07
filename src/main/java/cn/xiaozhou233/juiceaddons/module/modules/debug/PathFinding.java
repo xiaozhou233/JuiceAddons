@@ -187,7 +187,9 @@ public class PathFinding extends Module {
 
     @Override
     public void tick() {
-        PathPlanner.get().tick(this.isEnabled(), this.settingsSnapshot());
+        PathPlanner planner = PathPlanner.get();
+        planner.setCollectExpandedNodes(this.isEnabled() && this.renderNodes.get());
+        planner.tick(this.isEnabled(), this.settingsSnapshot());
     }
 
     /** Current path search options, shared with modules such as PathWalker. */

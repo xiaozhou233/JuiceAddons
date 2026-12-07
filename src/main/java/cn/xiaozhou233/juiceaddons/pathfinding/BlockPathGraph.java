@@ -1,5 +1,7 @@
 package cn.xiaozhou233.juiceaddons.pathfinding;
 
+import it.unimi.dsi.fastutil.longs.Long2LongMap;
+import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -46,13 +48,14 @@ public final class BlockPathGraph implements PathGraph {
     private static final int MAX_HEADROOM_SCAN = 8;
     private static final int MAX_CACHE = 200_000;
     private static final double LOS_SAMPLE = 0.25D;
-    private static final int MAX_LOS_SAMPLES = 1024;
+    private static final int MAX_LOS_SAMPLES = 512;
 
     private final ClientLevel level;
     private final PathSettings settings;
 
     private final Map<Long, NodeInfo> nodeCache = new HashMap<>();
-    private final Map<Long, Double> roadCache = new HashMap<>();
+    private final Map<Long, RoadScore> roadCache = new HashMap<>();
+    private final Long2LongMap chunkEpochs = new Long2LongOpenHashMap();
 
     private double maxStepUp = 1.0D;
 
@@ -109,13 +112,14 @@ public final class BlockPathGraph implements PathGraph {
     }
 
     public void invalidateChunk(ChunkPos chunk) {
-        removeChunkEntries(this.nodeCache, chunk);
-        removeChunkEntries(this.roadCache, chunk);
+        long key = ChunkPos.pack(chunk.x(), chunk.z());
+        this.chunkEpochs.put(key, this.chunkEpochs.getOrDefault(key, 0L) + 1L);
     }
 
     public void clearCache() {
         this.nodeCache.clear();
         this.roadCache.clear();
+        this.chunkEpochs.clear();
     }
 
     public double maxStepUp() {
@@ -339,16 +343,20 @@ public final class BlockPathGraph implements PathGraph {
 
     private NodeInfo info(BlockPos pos) {
         long key = pos.asLong();
+        long epoch = this.chunkEpochs.getOrDefault(chunkKey(pos), 0L);
         NodeInfo cached = this.nodeCache.get(key);
         if (cached != null) {
-            return cached;
+            if (cached.epoch() == epoch) {
+                return cached;
+            }
+            this.nodeCache.remove(key);
         }
 
         if (!isKnown(pos)) {
             return null;
         }
 
-        NodeInfo info = compute(pos);
+        NodeInfo info = compute(pos, epoch);
         if (this.nodeCache.size() >= MAX_CACHE) {
             this.nodeCache.clear();
             this.roadCache.clear();
@@ -357,32 +365,32 @@ public final class BlockPathGraph implements PathGraph {
         return info;
     }
 
-    private NodeInfo compute(BlockPos pos) {
+    private NodeInfo compute(BlockPos pos, long epoch) {
         BlockState feet = this.level.getBlockState(pos);
         BlockState head = this.level.getBlockState(pos.above());
 
         if (!isPassable(feet, pos) || !isPassable(head, pos.above())) {
-            return NodeInfo.INVALID;
+            return invalid(epoch);
         }
 
         BlockPos floor = pos.below();
         if (!isKnown(floor)) {
-            return NodeInfo.INVALID;
+            return invalid(epoch);
         }
 
         BlockState floorState = this.level.getBlockState(floor);
         if (floorState.is(Blocks.SLIME_BLOCK)) {
-            return NodeInfo.INVALID;
+            return invalid(epoch);
         }
 
         VoxelShape shape = floorState.getCollisionShape(this.level, floor);
         if (shape.isEmpty()) {
-            return NodeInfo.INVALID;
+            return invalid(epoch);
         }
 
         double top = shape.max(Direction.Axis.Y);
         if (top < MIN_FLOOR_TOP - HEIGHT_EPSILON || top > MAX_FLOOR_TOP) {
-            return NodeInfo.INVALID;
+            return invalid(epoch);
         }
 
         double feetOffset = top - 1.0D;
@@ -391,7 +399,7 @@ public final class BlockPathGraph implements PathGraph {
                 ? computeClearance(pos)
                 : this.settings.clearanceRadius();
 
-        return new NodeInfo(true, clearance, feetOffset, headroom);
+        return new NodeInfo(true, clearance, feetOffset, headroom, epoch);
     }
 
     /**
@@ -415,6 +423,10 @@ public final class BlockPathGraph implements PathGraph {
     }
 
     private boolean isPassable(BlockState state, BlockPos pos) {
+        if (state.isAir()) {
+            return true;
+        }
+
         return state.getCollisionShape(this.level, pos).isEmpty()
                 && state.getFluidState().isEmpty();
     }
@@ -433,9 +445,13 @@ public final class BlockPathGraph implements PathGraph {
 
     private double roadScore(BlockPos pos) {
         long key = pos.asLong();
-        Double cached = this.roadCache.get(key);
+        long epoch = this.chunkEpochs.getOrDefault(chunkKey(pos), 0L);
+        RoadScore cached = this.roadCache.get(key);
         if (cached != null) {
-            return cached;
+            if (cached.epoch() == epoch) {
+                return cached.score();
+            }
+            this.roadCache.remove(key);
         }
 
         int standable = 0;
@@ -452,7 +468,7 @@ public final class BlockPathGraph implements PathGraph {
             this.nodeCache.clear();
             this.roadCache.clear();
         }
-        this.roadCache.put(key, score);
+        this.roadCache.put(key, new RoadScore(score, epoch));
         return score;
     }
 
@@ -557,15 +573,17 @@ public final class BlockPathGraph implements PathGraph {
         return true;
     }
 
-    private static void removeChunkEntries(Map<Long, ?> map, ChunkPos chunk) {
-        int chunkX = chunk.x();
-        int chunkZ = chunk.z();
-        map.keySet().removeIf(key ->
-                (BlockPos.getX(key) >> 4) == chunkX && (BlockPos.getZ(key) >> 4) == chunkZ
-        );
+    private static long chunkKey(BlockPos pos) {
+        return ChunkPos.pack(pos.getX() >> 4, pos.getZ() >> 4);
     }
 
-    private record NodeInfo(boolean standable, int clearance, double feetOffset, double headroom) {
-        private static final NodeInfo INVALID = new NodeInfo(false, 0, 0.0D, 0.0D);
+    private static NodeInfo invalid(long epoch) {
+        return new NodeInfo(false, 0, 0.0D, 0.0D, epoch);
+    }
+
+    private record RoadScore(double score, long epoch) {
+    }
+
+    private record NodeInfo(boolean standable, int clearance, double feetOffset, double headroom, long epoch) {
     }
 }
