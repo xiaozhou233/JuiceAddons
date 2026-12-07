@@ -1,0 +1,625 @@
+# 寻路系统（Pathfinding）
+
+JuiceAddons 的客户端寻路模块：
+
+- **D* Lite** 增量搜索
+- **Theta\*** 任意角平滑
+- **Road Guidance**：优先平整开阔区域/大路
+- **Clearance Field**：避墙、避免狭窄通道
+- 支持半砖、楼梯、跳跃提升（Jump Boost）
+- 不把粘液块当作可站立地面
+- 对未加载区块给出“前沿实线 + 虚线估计”
+- 提供公共 API，供其他模块直接调用
+- 附带 DEBUG 模块 `PathFinding` 和 `/ja path` 指令
+
+> 当前版本只负责**计算与渲染路径**，不包含自动行走。移动控制需要调用方基于下面的 API 自行实现。
+
+---
+
+## 目录
+
+1. [包结构](#1-包结构)
+2. [公共 API 快速开始](#2-公共-api-快速开始)
+3. [PathResult 与 PathStatus](#3-pathresult-与-pathstatus)
+4. [PathSettings 参数](#4-pathsettings-参数)
+5. [在自己的模块中集成](#5-在自己的模块中集成)
+6. [算法说明](#6-算法说明)
+7. [未加载区块](#7-未加载区块)
+8. [DEBUG 模块 PathFinding](#8-debug-模块-pathfinding)
+9. [限制与注意事项](#9-限制与注意事项)
+10. [常见问题](#10-常见问题)
+11. [文件索引](#11-文件索引)
+
+---
+
+## 1. 包结构
+
+```text
+src/main/java/cn/xiaozhou233/juiceaddons/pathfinding/
+├── Pathfinding.java      # 公共 API 门面
+├── PathRequest.java      # 增量路径请求
+├── PathResult.java       # 路径结果
+├── PathStatus.java       # 公共状态枚举
+├── PathSettings.java     # 搜索参数 / builder
+├── PathGraph.java        # 图接口
+├── BlockPathGraph.java   # Minecraft 方块图
+├── DStarLite.java        # D* Lite 搜索
+├── ThetaSmoother.java    # Theta* 平滑
+├── PathPlanner.java      # 搜索会话 / 渲染数据 / 模块单例
+└── PathEvents.java       # 全局 chunk/level 事件版本
+```
+
+DEBUG 模块：
+
+```text
+src/main/java/cn/xiaozhou233/juiceaddons/module/modules/debug/PathFinding.java
+```
+
+---
+
+## 2. 公共 API 快速开始
+
+所有 API 必须在**客户端线程**调用。
+
+### 2.1 一次性获取
+
+适合短距离、可以接受短暂阻塞的调用：
+
+```java
+import cn.xiaozhou233.juiceaddons.pathfinding.PathResult;
+import cn.xiaozhou233.juiceaddons.pathfinding.Pathfinding;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.Vec3;
+
+PathResult result = Pathfinding.findPath(new BlockPos(100, 70, 100));
+
+if (result.isComplete()) {
+    for (Vec3 point : result.waypoints()) {
+        // 已知路径点
+    }
+}
+```
+
+`findPath` 默认最多使用 **10 ms**。如果路径较长，状态可能仍是 `SEARCHING`；此时应改用增量请求。
+
+### 2.2 增量请求（推荐）
+
+适合在其他模块的 `tick()` 中持续更新：
+
+```java
+import cn.xiaozhou233.juiceaddons.pathfinding.PathRequest;
+import cn.xiaozhou233.juiceaddons.pathfinding.PathResult;
+import cn.xiaozhou233.juiceaddons.pathfinding.PathStatus;
+import cn.xiaozhou233.juiceaddons.pathfinding.Pathfinding;
+
+private PathRequest pathRequest;
+
+@Override
+public void tick() {
+    if (pathRequest == null) {
+        pathRequest = Pathfinding.request(goalPos);
+    }
+
+    PathResult result = pathRequest.tick();
+
+    if (result.hasPath()) {
+        // result.waypoints()      已知路径
+        // result.unknownSegment() 未加载区块的虚线估计段
+    }
+
+    if (result.isComplete()) {
+        // 已到达已加载目标
+    } else if (result.isPartial()) {
+        // 已知路径 + 虚线估计
+    } else if (result.status() == PathStatus.NO_PATH) {
+        // 未找到路径
+    }
+}
+
+@Override
+protected void onDisable() {
+    if (pathRequest != null) {
+        pathRequest.close();
+        pathRequest = null;
+    }
+}
+```
+
+每次 `tick()` 内部有约 **6 ms / 20,000 次扩展**的预算，不会无限阻塞客户端。
+
+### 2.3 自定义参数
+
+```java
+import cn.xiaozhou233.juiceaddons.pathfinding.PathSettings;
+import cn.xiaozhou233.juiceaddons.pathfinding.Pathfinding;
+
+PathSettings settings = Pathfinding.options()
+        .searchRadius(64)
+        .maxTargetDistance(256)
+        .maxFall(3)
+        .useJumpBoost(true)
+        .thetaSmoothing(true)
+        .roadGuidance(true)
+        .roadWeight(0.35)
+        .clearanceField(true)
+        .clearanceRadius(2)
+        .clearanceWeight(0.5)
+        .estimateThroughUnknown(true)
+        .maxUnknownDistance(96)
+        .build();
+
+PathRequest request = Pathfinding.request(goalPos, settings);
+```
+
+也可以使用默认值：
+
+```java
+PathSettings defaults = PathSettings.defaults();
+```
+
+---
+
+## 3. PathResult 与 PathStatus
+
+### 3.1 PathResult
+
+```java
+public record PathResult(
+        PathStatus status,
+        BlockPos target,
+        BlockPos goal,
+        BlockPos frontier,
+        List<Vec3> waypoints,
+        List<Vec3> unknownSegment,
+        double cost
+)
+```
+
+| 字段/方法 | 说明 |
+|---|---|
+| `status()` | 当前状态 |
+| `target()` | 调用方传入的原始目标 |
+| `goal()` | 实际搜索目标：解析后的可站立目标，或前沿点 |
+| `frontier()` | 未加载区块时的前沿点；否则 `null` |
+| `waypoints()` | 已知可走路径，`Vec3` 为实际脚部位置 |
+| `unknownSegment()` | 两点虚线估计段；没有时为空列表 |
+| `cost()` | 到 `goal()` 的当前代价；无路径时为 `Infinity` |
+| `hasPath()` | 是否至少有一段已知路径 |
+| `isComplete()` | 是否完整到达已加载目标（`READY`） |
+| `isPartial()` | 是否包含未加载区块估计（`PARTIAL`） |
+| `isSearching()` | 是否还需要继续 tick（`SEARCHING`） |
+| `isIdle()` | 是否没有目标或没有客户端世界（`IDLE`） |
+| `isTerminal()` | `READY/PARTIAL/NO_PATH/NO_TARGET/OUTSIDE/TOO_FAR` |
+
+说明：
+
+- `waypoints()` 使用实际脚部高度：半砖会带 `-0.5` 偏移，楼梯/整格为 `0`；每个点还会额外加一个很小的 `0.08` Y 偏移用于避免 z-fighting，因此 waypoint 的 Y 是“实际脚部高度 + 0.08”。
+- `unknownSegment()` 只有两个点，是**估计线**，不是经过验证的可走路径。
+- 列表是不可变的。
+- `cost()` 是 D* Lite 从起点到 `goal` 的当前代价；`PARTIAL` 时是到前沿点的代价，不是到真实目标的代价。
+
+### 3.2 PathStatus
+
+| 状态 | 含义 |
+|---|---|
+| `IDLE` | 没有目标、没有世界，或请求尚未 tick |
+| `SEARCHING` | 搜索进行中；继续 tick |
+| `READY` | 已有完整路径，目标在已加载区块内 |
+| `PARTIAL` | 已知路径到前沿点 + 未加载区块虚线估计 |
+| `NO_PATH` | 已加载/有界范围内没有可走路线 |
+| `NO_TARGET` | 目标区块已加载，但附近没有可站立节点 |
+| `OUTSIDE` | 目标在已知区域之外，或找不到前沿点，或关闭了未加载估计 |
+| `TOO_FAR` | 目标距离超过 `maxTargetDistance` |
+
+`NO_PATH` 不一定是永久结果：区块加载后搜索会自动重试。方块被放置/挖掘造成的变化不会自动触发重试，见[限制](#9-限制与注意事项)。
+
+---
+
+## 4. PathSettings 参数
+
+`PathSettings` 是不可变记录，所有字段都会在构造时做范围钳制。推荐通过 `builder()` 创建。
+
+| 字段 | 默认 | 范围 | 说明 |
+|---|---:|---:|---|
+| `searchRadius` | 32 | 8–128 | 起点-目标 AABB 之外的额外横向搜索余量 |
+| `maxTargetDistance` | 256 | 32–512 | 玩家到目标的距离上限，超过返回 `TOO_FAR` |
+| `maxFall` | 3 | 0–4 | 单步允许下落的最大格数 |
+| `useJumpBoost` | true | — | 是否根据 Jump Boost 提高可攀爬高度 |
+| `thetaSmoothing` | true | — | 是否用 Theta* 视线捷径平滑网格路径 |
+| `roadGuidance` | true | — | 是否偏好平整开阔区域/大路 |
+| `roadWeight` | 0.35 | 0–1 | 非平整地面的额外成本权重 |
+| `clearanceField` | true | — | 是否启用离墙代价场 |
+| `clearanceRadius` | 2 | 1–4 | 期望离墙距离 |
+| `clearanceWeight` | 0.5 | 0–1 | 贴墙/狭窄通道的额外成本权重 |
+| `estimateThroughUnknown` | true | — | 是否允许未加载区块的前沿 + 虚线估计 |
+| `maxUnknownDistance` | 96 | 0–256 | 虚线估计段的最大 3D 距离 |
+
+这些默认值与 DEBUG `PathFinding` 模块的默认设置一致，但 API 与模块是独立的：修改模块 GUI 不会自动影响已经创建的 API 请求。
+
+---
+
+## 5. 在自己的模块中集成
+
+### 5.1 推荐生命周期
+
+```java
+private PathRequest request;
+private BlockPos target;
+
+public void setTarget(BlockPos target) {
+    this.target = target == null ? null : target.immutable();
+    this.closeRequest();
+}
+
+@Override
+public void tick() {
+    if (target == null) {
+        this.closeRequest();
+        return;
+    }
+
+    if (request == null) {
+        request = Pathfinding.request(target, PathSettings.defaults());
+    }
+
+    PathResult result = request.tick();
+    if (!result.hasPath()) {
+        return;
+    }
+
+    // 使用 result.waypoints() / result.unknownSegment()
+}
+
+@Override
+protected void onDisable() {
+    this.closeRequest();
+}
+
+private void closeRequest() {
+    if (request != null) {
+        request.close();
+        request = null;
+    }
+}
+```
+
+### 5.2 世界切换
+
+客户端世界/维度切换后，路径请求的目标会被清空，状态回到 `IDLE`。调用方需要在进入新世界后重新 `setTarget`。
+
+### 5.3 刷新地形缓存
+
+`PathRequest` 内部的方块缓存不会自动感知挖掘/放置。需要刷新时：
+
+```java
+request.close();
+request = Pathfinding.request(target, settings);
+```
+
+重建请求会创建新的图缓存和搜索状态。卡住、长时间运行或检测到地形变化时可以使用。
+
+### 5.4 多请求
+
+每个 `PathRequest` 拥有自己的 `BlockPathGraph` 和 D* Lite 状态，可以同时存在多个请求。但每个请求都有图缓存和搜索内存，不再使用时务必 `close()`。
+
+### 5.5 低层 API
+
+如果调用方需要自定义起点、图或搜索循环，可以直接使用：
+
+- `PathGraph`
+- `BlockPathGraph`
+- `DStarLite`
+- `ThetaSmoother`
+
+大致流程：
+
+```java
+BlockPathGraph graph = new BlockPathGraph(level, settings);
+graph.setBounds(minX, minY, minZ, maxX, maxY, maxZ);
+graph.updatePlayerAbilities(player, settings.useJumpBoost());
+
+DStarLite search = new DStarLite(graph);
+search.reset(startNode, goalNode);
+
+DStarLite.Status status = search.computeShortestPath(maxExpansions, deadline);
+if (status == DStarLite.Status.DONE) {
+    List<Long> path = search.extractPath();
+}
+```
+
+节点使用 `BlockPos.asLong()` 编码。低层 API 不处理目标吸附、前沿、未加载区块或消息反馈。
+
+---
+
+## 6. 算法说明
+
+### 6.1 节点与可站立判定
+
+- 节点 = 玩家**脚部所在空气方块**的 `BlockPos`。
+- 每个节点额外记录 `feetOffset`，表示实际脚部相对节点方块底部的偏移。
+- 需要：
+  - 脚部、头部两格可通行；
+  - 下方方块碰撞箱顶面高度在 **0.5–1.0** 之间；
+  - 下方不是粘液块；
+  - 所在区块已加载。
+- 支持：
+  - 下半砖 `0.5`
+  - 上半砖/楼梯 `1.0`
+  - 耕地/土径 `0.9375`
+  - 箱子/床等
+- 不把以下作为可站立地板：
+  - 地毯、薄雪层（顶面 < 0.5）
+  - 栅栏、墙（顶面 > 1.0）
+  - 粘液块（显式排除）
+  - 水、岩浆
+
+### 6.2 邻接与高度
+
+- 8 个水平方向。
+- 垂直候选：
+  - 同层
+  - 上跳（由 `useJumpBoost` 决定最大高度）
+  - 下落最多 `maxFall` 格
+- 对角线会检查两侧列，防止切角/挤过斜缝。
+- 下落会检查整段身体通道是否可通行。
+- 台阶高度比较使用**实际脚部高度差**，避免把半砖当整格产生假的 1.5 格跳跃。
+
+### 6.3 代价
+
+```text
+base  = 1.0（正交） / √2（对角）
+cost  = base + 1.2 * |实际高度差|
+      + roadWeight      * (1 - roadScore)      * base
+      + clearanceWeight * (1 - clearance / R)  * base
+```
+
+- **Road Score**：目标节点脚下 3×3 在同一高度可站立的比例。
+- **Clearance**：脚/头两格向 8 个方向探测到最近墙/阻挡的距离。
+- 两项惩罚都只增加成本，因此启发函数保持可采纳和一致。
+
+### 6.4 Jump Boost
+
+按原版跳跃物理计算最大跳跃高度，留 0.05 安全余量并向下取整到 0.5：
+
+| 效果 | 最大可攀爬高度 |
+|---|---:|
+| 无 | 1.0 |
+| Jump Boost I | 1.5 |
+| Jump Boost II | 2.0 |
+| Jump Boost III | 3.0 |
+| Jump Boost IV | 4.0 |
+| Jump Boost V | 5.0 |
+
+效果获得/消失时，搜索会自动重置并使用新的高度。
+
+### 6.5 D* Lite
+
+- 增量维护 `g` / `rhs` 和优先队列。
+- 玩家移动时 `updateStart`，通过 `km` 保持队列一致。
+- 每次 tick 有约 6 ms / 20,000 次扩展预算，可分帧完成。
+- 使用 `revision` 计数器避免静止时每 tick 重复提取路径。
+- 路径提取使用 `cost + g` 贪心，带环检测和长度上限。
+
+### 6.6 Theta\*
+
+- 在 D* Lite 的网格路径上做贪心最远视线捷径。
+- 每个保留点尝试直接连到路径末尾，若视线可走则跳过中间节点。
+- 视线沿线段每 0.25 格采样，检查脚/头空间、站立面和高度变化。
+- 单项水平/垂直限制使用当前 `maxStepUp` / `maxFall`。
+- 检查次数有上限（256），超过则保留剩余原始路径。
+
+### 6.7 搜索范围
+
+- 以起点和目标构成 AABB，外扩 `searchRadius`。
+- `NO_PATH` 时会逐步扩大 AABB 重试：
+  - 额外 +32 → +64 → +96 → +128
+- 所有重试都失败后才真正返回 `NO_PATH`。
+- 直径/垂直范围受世界高度限制。
+
+---
+
+## 7. 未加载区块
+
+### 7.1 原则
+
+**D* Lite 只搜索已加载区块。** 未加载位置不会调用 `getBlockState`，避免把未加载区域误判为空气。
+
+### 7.2 PARTIAL
+
+当目标或“玩家 → 目标”直线经过未加载区块时：
+
+1. 沿射线找到最后一个已加载的可站立前沿点 `F`；
+2. D* Lite 计算到 `F` 的已知路径；
+3. `F → 目标` 作为两点虚线估计段返回；
+4. 状态为 `PARTIAL`，`frontier = F`，`goal = F`。
+
+API 返回值：
+
+- `waypoints()`：已知路径，终点是 `F`；
+- `unknownSegment()`：`F → 原始目标` 的估计线；
+- `frontier()`：`F`；
+- `goal()`：`F`（PARTIAL 时）。
+
+> `unknownSegment` 不是经过验证的可走路径，调用方不要直接把它当成可行走路线。
+
+### 7.3 区块加载/卸载
+
+全局 `PathEvents` 统一监听：
+
+- `CHUNK_UNLOAD`：清理图缓存，250 ms 防抖后重置搜索。
+- `CHUNK_LOAD`：如果当前状态是 `NO_PATH`，安排重试。
+- `AFTER_CLIENT_LEVEL_CHANGE`：清空目标、缓存和搜索状态。
+
+每个 `PathPlanner`/`PathRequest` 使用自己的已读事件版本，不重复注册监听器。
+
+### 7.4 前沿刷新
+
+- 前沿点每 10 tick 重新探测一次。
+- 目标区块加载后，`PARTIAL` 会自动转成 `READY`。
+- `maxUnknownDistance` 限制虚线估计段长度；超过则返回 `OUTSIDE`。
+
+---
+
+## 8. DEBUG 模块 PathFinding
+
+### 8.1 基本信息
+
+- 分类：`DEBUG`
+- 默认关闭
+- 指令自动开启：
+
+```text
+/ja path <x> <y> <z>
+/ja path clear
+/ja path
+```
+
+坐标支持 `~` / `~offset` 相对玩家脚部：
+
+```text
+/ja path ~ ~ ~10
+```
+
+`/juiceaddons path ...` 和 `/JuiceAddons path ...` 同样可用。
+
+设置目标后会自动开启 `PathFinding` 模块并渲染路径。
+
+### 8.2 模块设置
+
+**Display**
+
+| 设置 | 默认 | 说明 |
+|---|---:|---|
+| Render Path | true | 渲染路径线 |
+| Render Search Nodes | false | 渲染 D* Lite 扩展节点 |
+| Line Width | 2.0 | 路径线宽 1.0–6.0 |
+
+**Search**
+
+| 设置 | 默认 | 说明 |
+|---|---:|---|
+| Search Radius | 32 | 搜索横向余量 8–128 |
+| Max Target Distance | 256 | 目标距离上限 32–512 |
+| Max Fall | 3 | 单步最大下落 0–4 |
+| Use Jump Boost | true | 使用跳跃提升提高可攀爬高度 |
+| Estimate Through Unknown | true | 是否绘制前沿后的虚线估计 |
+| Max Unknown Distance | 96 | 虚线估计最大距离 0–256 |
+
+**Optimization**
+
+| 设置 | 默认 | 说明 |
+|---|---:|---|
+| Theta* Smoothing | true | 任意角平滑 |
+| Road Guidance | true | 优先平整大路 |
+| Road Weight | 0.35 | 非大路成本权重 0–1 |
+| Clearance Field | true | 启用离墙代价场 |
+| Clearance Radius | 2 | 期望离墙距离 1–4 |
+| Clearance Weight | 0.5 | 贴墙成本权重 0–1 |
+
+### 8.3 渲染
+
+- 已知路径：绿色实线 `0xFF3DFF7A`
+- 未知估计：amber 虚线 `0xFFFFB300`
+- 目标：已知金色 `0xFFFFC400`，未知 amber
+- 前沿点：amber 点标记
+- 搜索节点：半透明青色点，最多 512 个
+- 全部使用 `Gizmos` 并设置为始终置顶，可穿墙看见
+
+### 8.4 消息
+
+`msg.path.*` 包括：
+
+- 目标设置/清除
+- 估计路线
+- 无路径
+- 目标不可站立
+- 目标在已知区域外
+- 目标太远
+
+API 请求本身是静默的，不会发送这些聊天消息；消息只属于 DEBUG 模块。
+
+---
+
+## 9. 限制与注意事项
+
+1. **仅客户端**：所有 API 和渲染必须在客户端线程调用。
+2. **起点固定为本地玩家**：高层 API 不支持任意起点；需要时使用低层 `BlockPathGraph` + `DStarLite`。
+3. **只搜索已加载区块**：未加载区域通过前沿 + 虚线估计表示，不参与真实寻路。
+4. **不自动刷新方块变化**：挖掘/放置方块后，`PathRequest` 的图缓存可能仍是旧的。需要重建请求或等待区块卸载/重载。
+5. **不支持门、活板门交互**：关闭的门会当作阻挡。
+6. **不支持爬梯、游泳、鞘翅、载具寻路**：这些状态需要调用方暂停/停止。
+7. **不支持 2 格水平跳跃**：例如跳过 1 格宽缺口；只有垂直台阶/下落。
+8. **地板范围**：顶面低于 0.5 的地毯/薄雪、高于 1.0 的栅栏/墙不作为地板。
+9. **粘液块**：不作为地板，节点不会落在粘液块上；路径会绕行。
+10. **Jump Boost 高度是保守估算**：没有检查跳跃轨迹上的低天花板。
+11. **切换世界会清空目标**：需要重新设置。
+12. **多请求需要 close()**：每个请求都持有自己的图缓存。
+13. **一次性 `findPath` 可能返回 `SEARCHING`**：长路径请使用 `PathRequest`。
+14. **旋转不属于寻路 API**：路径只提供 waypoint；视角/移动需要调用方自己处理。
+15. **模块与 API 相互独立**：`/ja path` 只影响 DEBUG 渲染器，不会影响 `Pathfinding.request` 的目标。
+
+---
+
+## 10. 常见问题
+
+### 为什么提示 `No path`，但我看得到绕路？
+
+可能原因：
+
+- 起点在宽粘液平台上，附近 8 格内没有可站立节点；
+- 绕路超出了初始 AABB，且超过自适应扩展上限；
+- 绕路经过未加载区块（只走已知区域）；
+- 目标在墙内/不可站立；
+- 方块变化后缓存未刷新。
+
+处理：
+
+- 移动一下起点；
+- 增大 `Search Radius`；
+- 等待区块加载；
+- 重建请求；
+- 检查目标是否可站立。
+
+### `PARTIAL` 是什么？
+
+已加载区块内有一段已知路径，剩余部分用虚线估计。虚线不是可走路径。
+
+### 为什么路径线在台阶上会略微偏移？
+
+路径点使用实际脚部高度，并额外加了 `0.08` 的 Y 偏移，避免和方块表面发生 z-fighting。
+
+### 为什么粘液块不寻路？
+
+粘液块被显式排除为地板，节点不会生成在粘液块上方；路径会绕开。
+
+### 为什么挖掉方块后路径没变？
+
+图缓存不会自动感知方块更新。重建 `PathRequest` 可以刷新地形。
+
+### 如何让其他模块使用？
+
+使用 `Pathfinding.request(...)` + `PathRequest.tick()`，或一次性 `Pathfinding.findPath(...)`。完整示例见[第 5 节](#5-在自己的模块中集成)。
+
+### 能否自动行走？
+
+当前版本不包含自动行走，只计算和渲染路径。移动控制需要基于 `PathResult.waypoints()` 由调用方实现。
+
+---
+
+## 11. 文件索引
+
+| 文件 | 作用 |
+|---|---|
+| `pathfinding/Pathfinding.java` | 公共 API 门面 |
+| `pathfinding/PathRequest.java` | 增量请求、生命周期 |
+| `pathfinding/PathResult.java` | 结果记录 |
+| `pathfinding/PathStatus.java` | 公共状态 |
+| `pathfinding/PathSettings.java` | 参数/builder |
+| `pathfinding/PathGraph.java` | 图接口 |
+| `pathfinding/BlockPathGraph.java` | 方块图、高度、代价、视线 |
+| `pathfinding/DStarLite.java` | 增量搜索 |
+| `pathfinding/ThetaSmoother.java` | 平滑 |
+| `pathfinding/PathPlanner.java` | 会话、前沿、缓存、渲染数据 |
+| `pathfinding/PathEvents.java` | 全局区块/世界事件 |
+| `module/modules/debug/PathFinding.java` | DEBUG 模块/渲染 |
+| `command/CommandManager.java` | `/ja path` 指令 |

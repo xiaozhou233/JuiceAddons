@@ -13,6 +13,10 @@ For setup instructions, please see the [Fabric Documentation page](https://docs.
 - Use the search bar to filter modules; ESC leaves the search field first.
 - `HUD Editor` (top right) lets you drag the DynamicIsland / FishTimer pills into place; right click resets one.
 
+## Documentation
+
+- [Pathfinding](docs/pathfinding.md) — D* Lite / Theta* search, unloaded-chunk estimation, debug rendering and the public API.
+
 ## License
 
 This template is available under the CC0 license. Feel free to learn from it and incorporate it in your own projects.
