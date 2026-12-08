@@ -3,7 +3,6 @@ package cn.xiaozhou233.juiceaddons.command;
 import cn.xiaozhou233.juiceaddons.JuiceAddons;
 import cn.xiaozhou233.juiceaddons.module.ModuleManager;
 import cn.xiaozhou233.juiceaddons.module.modules.debug.PathFinding;
-import cn.xiaozhou233.juiceaddons.module.modules.macro.PathWalker;
 import cn.xiaozhou233.juiceaddons.module.modules.misc.IRC;
 import cn.xiaozhou233.juiceaddons.network.IrcClient;
 import cn.xiaozhou233.juiceaddons.pathfinding.PathPlanner;
@@ -38,21 +37,11 @@ public class CommandManager {
                                     .then(ClientCommands.argument("z", StringArgumentType.word())
                                             .executes(CommandManager::setPathTarget))));
 
-            var walk = ClientCommands.literal("walk")
-                    .executes(CommandManager::walkUsage)
-                    .then(ClientCommands.literal("clear")
-                            .executes(CommandManager::clearWalk))
-                    .then(ClientCommands.argument("x", StringArgumentType.word())
-                            .then(ClientCommands.argument("y", StringArgumentType.word())
-                                    .then(ClientCommands.argument("z", StringArgumentType.word())
-                                            .executes(CommandManager::setWalkTarget))));
-
             var main = dispatcher.register(
                     ClientCommands.literal("juiceaddons")
                             .executes(CommandManager::execute)
                             .then(accounts)
                             .then(path)
-                            .then(walk)
             );
 
             dispatcher.register(
@@ -129,65 +118,6 @@ public class CommandManager {
 
         source.sendFeedback(Component.literal(Prefix.PREFIX
                 + Lang.tr("msg.path.target_set", "[Path] Target set to ({}, {}, {}).",
-                target.getX(), target.getY(), target.getZ())));
-        return Command.SINGLE_SUCCESS;
-    }
-
-    private static int walkUsage(CommandContext<FabricClientCommandSource> context) {
-        context.getSource().sendFeedback(Component.literal(Prefix.PREFIX
-                + Lang.tr("msg.walk.usage",
-                "[Walker] Usage: /ja walk <x> <y> <z> | /ja walk clear  (~ for relative coordinates)")));
-        return Command.SINGLE_SUCCESS;
-    }
-
-    private static int clearWalk(CommandContext<FabricClientCommandSource> context) {
-        PathWalker walker = ModuleManager.getModule(PathWalker.class);
-        if (walker != null) {
-            walker.clearTarget();
-        }
-
-        context.getSource().sendFeedback(Component.literal(Prefix.PREFIX
-                + Lang.tr("msg.walk.target_cleared", "[Walker] Target cleared.")));
-        return Command.SINGLE_SUCCESS;
-    }
-
-    private static int setWalkTarget(CommandContext<FabricClientCommandSource> context) {
-        FabricClientCommandSource source = context.getSource();
-        LocalPlayer player = source.getPlayer();
-
-        if (player == null) {
-            source.sendError(Component.literal(Prefix.PREFIX
-                    + Lang.tr("msg.walk.no_world", "[Walker] Not in a world.")));
-            return 0;
-        }
-
-        PathWalker walker = ModuleManager.getModule(PathWalker.class);
-        if (walker == null) {
-            source.sendError(Component.literal(Prefix.PREFIX
-                    + Lang.tr("msg.walk.unavailable", "[Walker] PathWalker is not available.")));
-            return 0;
-        }
-
-        double x;
-        double y;
-        double z;
-
-        try {
-            x = parseCoordinate(StringArgumentType.getString(context, "x"), player.getX());
-            y = parseCoordinate(StringArgumentType.getString(context, "y"), player.getY());
-            z = parseCoordinate(StringArgumentType.getString(context, "z"), player.getZ());
-        } catch (NumberFormatException exception) {
-            source.sendError(Component.literal(Prefix.PREFIX
-                    + Lang.tr("msg.walk.invalid_coord", "[Walker] Invalid coordinate.")));
-            return 0;
-        }
-
-        BlockPos target = BlockPos.containing(x, y, z);
-        walker.setTarget(target);
-        ModuleManager.setEnabled(PathWalker.class, true);
-
-        source.sendFeedback(Component.literal(Prefix.PREFIX
-                + Lang.tr("msg.walk.target_set", "[Walker] Target set to ({}, {}, {}).",
                 target.getX(), target.getY(), target.getZ())));
         return Command.SINGLE_SUCCESS;
     }
