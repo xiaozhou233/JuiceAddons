@@ -7,6 +7,7 @@ import cn.xiaozhou233.juiceaddons.module.Module;
 import cn.xiaozhou233.juiceaddons.module.ModuleCategory;
 import cn.xiaozhou233.juiceaddons.module.setting.BooleanSetting;
 import cn.xiaozhou233.juiceaddons.module.setting.NumberSetting;
+import cn.xiaozhou233.juiceaddons.network.listener.AntiCheckTrigger;
 import cn.xiaozhou233.juiceaddons.util.Clock;
 import cn.xiaozhou233.juiceaddons.ui.hud.FishTimerHud;
 import cn.xiaozhou233.juiceaddons.util.Lang;
@@ -135,6 +136,21 @@ public class AutoFish extends Module {
     private final BooleanSetting verbose = addSetting(new BooleanSetting("verbose",
             "Verbose", "Log every throw, catch and detected sound to the game log.", "HUD / Debug", false));
 
+    private final BooleanSetting antiCheckEnabled = addSetting(new BooleanSetting("antiCheckEnabled",
+            "Enabled", "Master switch for AntiCheck packet detection.", "AntiCheck", true));
+    private final BooleanSetting heldSlotSet = addSetting(new BooleanSetting("heldSlotSet",
+            "Held Slot Set", "Disable when the server sets the held slot while holding a fishing rod.",
+            "AntiCheck", true));
+    private final BooleanSetting lookAtSet = addSetting(new BooleanSetting("lookAtSet",
+            "Look At Set", "Disable when the server forces a look-at rotation while holding a fishing rod.",
+            "AntiCheck", true));
+    private final BooleanSetting rotationSet = addSetting(new BooleanSetting("rotationSet",
+            "Rotation Set", "Disable when the server sets the player rotation while holding a fishing rod.",
+            "AntiCheck", true));
+    private final BooleanSetting onTeleport = addSetting(new BooleanSetting("onTeleport",
+            "On Teleport", "Disable when the server teleports the player while holding a fishing rod.",
+            "AntiCheck", true));
+
     public AutoFish() {
         super("Auto Fish", "Automatically throws and retrieves the fishing rod.", ModuleCategory.MACRO, false);
         instance = this;
@@ -201,6 +217,52 @@ public class AutoFish extends Module {
         } catch (RuntimeException exception) {
             JuiceAddons.LOGGER.error("[AutoFish] failed to inspect sound packet", exception);
         }
+    }
+
+    /** Called by the network listeners when a server correction packet arrives. */
+    public static void onAntiCheck(AntiCheckTrigger trigger) {
+        AutoFish module = instance;
+        if (module == null) {
+            return;
+        }
+
+        try {
+            module.handleAntiCheck(trigger);
+        } catch (RuntimeException exception) {
+            JuiceAddons.LOGGER.error("[AutoFish] failed to handle AntiCheck packet", exception);
+        }
+    }
+
+    private void handleAntiCheck(AntiCheckTrigger trigger) {
+        if (!this.isEnabled() || !this.antiCheckEnabled.get()) {
+            return;
+        }
+
+        boolean triggerEnabled = switch (trigger) {
+            case HELD_SLOT -> this.heldSlotSet.get();
+            case LOOK_AT -> this.lookAtSet.get();
+            case ROTATION -> this.rotationSet.get();
+            case TELEPORT -> this.onTeleport.get();
+        };
+        if (!triggerEnabled) {
+            return;
+        }
+
+        LocalPlayer player = this.mc().player;
+        if (player == null || !(player.getMainHandItem().getItem() instanceof FishingRodItem)) {
+            return;
+        }
+
+        JuiceAddons.LOGGER.info("[AutoFish] AntiCheck triggered by {}", trigger);
+        Component message = Component.literal(Prefix.PREFIX
+                        + Lang.tr("msg.autofish.anti_check",
+                        "[AutoFish] AntiCheck detected — AutoFish has been disabled to avoid "
+                                + "server checks. If this is a false positive, please report it."))
+                .withStyle(ChatFormatting.RED);
+        for (int i = 0; i < 5; i++) {
+            player.sendSystemMessage(message);
+        }
+        this.setEnabled(false);
     }
 
     /** Called by the {@code ClientLevelMixin} particle hook. */

@@ -7,6 +7,7 @@ import cn.xiaozhou233.juiceaddons.module.ModuleCategory;
 import cn.xiaozhou233.juiceaddons.module.setting.BooleanSetting;
 import cn.xiaozhou233.juiceaddons.module.setting.EnumDisplayName;
 import cn.xiaozhou233.juiceaddons.module.setting.EnumSetting;
+import cn.xiaozhou233.juiceaddons.network.listener.AntiCheckTrigger;
 import cn.xiaozhou233.juiceaddons.util.BlockUtils;
 import cn.xiaozhou233.juiceaddons.util.Lang;
 import cn.xiaozhou233.juiceaddons.util.Prefix;
@@ -30,8 +31,11 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.util.Mth;
 import net.minecraft.util.Util;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -108,6 +112,46 @@ public class Nuker extends Module {
               "Disable the module when world change.",
               "Settings",
               true));
+  private final BooleanSetting antiCheckEnabled =
+      addSetting(
+          new BooleanSetting(
+              "antiCheckEnabled",
+              "Enabled",
+              "Master switch for AntiCheck packet detection.",
+              "AntiCheck",
+              true));
+  private final BooleanSetting heldSlotSet =
+      addSetting(
+          new BooleanSetting(
+              "heldSlotSet",
+              "Held Slot Set",
+              "Disable when the server sets the held slot while holding a pickaxe or drill.",
+              "AntiCheck",
+              true));
+  private final BooleanSetting lookAtSet =
+      addSetting(
+          new BooleanSetting(
+              "lookAtSet",
+              "Look At Set",
+              "Disable when the server forces a look-at rotation while holding a pickaxe or drill.",
+              "AntiCheck",
+              true));
+  private final BooleanSetting rotationSet =
+      addSetting(
+          new BooleanSetting(
+              "rotationSet",
+              "Rotation Set",
+              "Disable when the server sets the player rotation while holding a pickaxe or drill.",
+              "AntiCheck",
+              true));
+  private final BooleanSetting onTeleport =
+      addSetting(
+          new BooleanSetting(
+              "onTeleport",
+              "On Teleport",
+              "Disable when the server teleports the player while holding a pickaxe or drill.",
+              "AntiCheck",
+              true));
   private final EnumSetting<BlockType> blockType =
       addSetting(
           new EnumSetting<>(
@@ -160,6 +204,61 @@ public class Nuker extends Module {
    */
   public static boolean shouldKeepMining() {
     return instance != null && instance.drivingMining;
+  }
+
+  /** Called by the network listeners when a server correction packet arrives. */
+  public static void onAntiCheck(AntiCheckTrigger trigger) {
+    Nuker module = instance;
+    if (module == null) {
+      return;
+    }
+
+    try {
+      module.handleAntiCheck(trigger);
+    } catch (RuntimeException exception) {
+      JuiceAddons.LOGGER.error("[Nuker] failed to handle AntiCheck packet", exception);
+    }
+  }
+
+  private void handleAntiCheck(AntiCheckTrigger trigger) {
+    if (!this.isEnabled() || !this.antiCheckEnabled.get()) {
+      return;
+    }
+
+    boolean triggerEnabled =
+        switch (trigger) {
+          case HELD_SLOT -> this.heldSlotSet.get();
+          case LOOK_AT -> this.lookAtSet.get();
+          case ROTATION -> this.rotationSet.get();
+          case TELEPORT -> this.onTeleport.get();
+        };
+    if (!triggerEnabled) {
+      return;
+    }
+
+    LocalPlayer player = this.mc().player;
+    if (player == null) {
+      return;
+    }
+
+    ItemStack held = player.getMainHandItem();
+    if (!held.is(ItemTags.PICKAXES) && !held.is(Items.PRISMARINE_SHARD)) {
+      return;
+    }
+
+    JuiceAddons.LOGGER.info("[Nuker] AntiCheck triggered by {}", trigger);
+    Component message =
+        Component.literal(
+                Prefix.PREFIX
+                    + Lang.tr(
+                        "msg.nuker.anti_check",
+                        "[Nuker] AntiCheck detected — Nuker has been disabled to avoid "
+                            + "server checks. If this is a false positive, please report it."))
+            .withStyle(ChatFormatting.RED);
+    for (int i = 0; i < 5; i++) {
+      player.sendSystemMessage(message);
+    }
+    this.setEnabled(false);
   }
 
   private static Vec3 pointOnFace(BlockPos pos, Direction face, double u, double v) {
