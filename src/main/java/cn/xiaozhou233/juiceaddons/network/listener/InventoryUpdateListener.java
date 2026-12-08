@@ -21,7 +21,6 @@ public class InventoryUpdateListener {
     }
 
     public static void onSetHeldSlot(ClientboundSetHeldSlotPacket packet) {
-        JuiceAddons.LOGGER.info("onSetHeldSlot");
         AutoFish.onAntiCheck(AntiCheckTrigger.HELD_SLOT);
         Nuker.onAntiCheck(AntiCheckTrigger.HELD_SLOT);
     }

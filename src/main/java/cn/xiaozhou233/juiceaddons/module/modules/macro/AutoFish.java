@@ -261,6 +261,7 @@ public class AutoFish extends Module {
                 .withStyle(ChatFormatting.RED);
         for (int i = 0; i < 5; i++) {
             player.sendSystemMessage(message);
+            player.sendSystemMessage(Component.literal(trigger.name()).withStyle(ChatFormatting.GREEN));
         }
         this.setEnabled(false);
     }
