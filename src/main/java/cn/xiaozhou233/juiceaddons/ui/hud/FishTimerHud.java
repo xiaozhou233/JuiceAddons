@@ -12,64 +12,62 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 /**
  * Small centered pill that mirrors the SkyBlock fishing timer hologram.
- * <p>
- * Registration is driven by the Auto Fish "Show Fish Timer HUD" setting, so the
- * element is only present in the HUD list while it is actually wanted. Its
- * position is stored in {@link GuiConfig} and can be dragged in the ClickGUI HUD
- * editor.
+ *
+ * <p>Registration is driven by the Auto Fish "Show Fish Timer HUD" setting, so the element is only
+ * present in the HUD list while it is actually wanted. Its position is stored in {@link GuiConfig}
+ * and can be dragged in the ClickGUI HUD editor.
  */
 public final class FishTimerHud implements HudElement {
-    private static boolean registered;
-    private static boolean visible = true;
+  private static boolean registered;
+  private static boolean visible = true;
 
-    /**
-     * Adds the element to the HUD list once. Fabric marks removed layers instead
-     * of deleting them and refuses duplicate ids, so "unregister" below only
-     * hides the element; it stays in the registry and can be shown again.
-     */
-    public static void register() {
-        if (!registered) {
-            HudElementRegistry.addLast(JuiceAddons.id("juiceaddons.fish_timer"), new FishTimerHud());
-            registered = true;
-        }
+  private FishTimerHud() {}
 
-        visible = true;
+  /**
+   * Adds the element to the HUD list once. Fabric marks removed layers instead of deleting them and
+   * refuses duplicate ids, so "unregister" below only hides the element; it stays in the registry
+   * and can be shown again.
+   */
+  public static void register() {
+    if (!registered) {
+      HudElementRegistry.addLast(JuiceAddons.id("juiceaddons.fish_timer"), new FishTimerHud());
+      registered = true;
     }
 
-    public static void unregister() {
-        visible = false;
+    visible = true;
+  }
+
+  public static void unregister() {
+    visible = false;
+  }
+
+  /** Registers or unregisters the element to match the config option. */
+  public static void sync(boolean shouldShow) {
+    if (shouldShow) {
+      register();
+    } else {
+      unregister();
+    }
+  }
+
+  @Override
+  public void extractRenderState(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
+    if (HudRender.isSuppressed() || !visible) {
+      return;
     }
 
-    /** Registers or unregisters the element to match the config option. */
-    public static void sync(boolean shouldShow) {
-        if (shouldShow) {
-            register();
-        } else {
-            unregister();
-        }
+    Minecraft minecraft = Minecraft.getInstance();
+    String text = AutoFish.getTimerText();
+    if (text == null || text.isEmpty()) {
+      return;
     }
 
-    private FishTimerHud() {
-    }
+    int screenWidth = minecraft.getWindow().getGuiScaledWidth();
+    int boxWidth = HudRender.timerWidth(minecraft.font, text);
 
-    @Override
-    public void extractRenderState(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
-        if (HudRender.isSuppressed() || !visible) {
-            return;
-        }
+    GuiConfig.HudPosition position = JuiceConfig.get().gui.fishTimer;
+    int x = HudRender.resolveX(position.x, boxWidth, screenWidth);
 
-        Minecraft minecraft = Minecraft.getInstance();
-        String text = AutoFish.getTimerText();
-        if (text == null || text.isEmpty()) {
-            return;
-        }
-
-        int screenWidth = minecraft.getWindow().getGuiScaledWidth();
-        int boxWidth = HudRender.timerWidth(minecraft.font, text);
-
-        GuiConfig.HudPosition position = JuiceConfig.get().gui.fishTimer;
-        int x = HudRender.resolveX(position.x, boxWidth, screenWidth);
-
-        HudRender.timer(graphics, minecraft.font, x, position.y, boxWidth, text);
-    }
+    HudRender.timer(graphics, minecraft.font, x, position.y, boxWidth, text);
+  }
 }

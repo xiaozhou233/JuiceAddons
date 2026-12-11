@@ -15,50 +15,47 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.resources.Identifier;
-
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public class JuiceAddons implements ClientModInitializer {
-	public static final String MOD_ID = "juiceaddons";
-	public static final String MOD_VERSION = "1.2.3";
-	@Setter
-	private static Screen pendingScreen;
-	@Getter
-	public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
-	@Getter
-	private static final RotationManager rotationManager = new RotationManager();
-	@Override
-	public void onInitializeClient() {
-		LOGGER.info("JuiceAddons Init");
+  public static final String MOD_ID = "juiceaddons";
+  public static final String MOD_VERSION = "1.2.3";
+  @Getter public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
+  @Getter private static final RotationManager rotationManager = new RotationManager();
+  @Setter private static Screen pendingScreen;
 
-		JuiceConfig.load();
-		ModuleManager.init();
-		AccountManager.init();
-		UpdateUtils.checkUpdate();
-		ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
-			IRC.shutdown();
-			HttpClient.shutdown();
-		});
+  public static Identifier id(String path) {
+    return Identifier.fromNamespaceAndPath(MOD_ID, path);
+  }
 
-		ClientTickEvents.END_CLIENT_TICK.register(client -> {
-			ModuleManager.tick();
-			if (pendingScreen != null) {
-				client.setScreenAndShow(pendingScreen);
-				pendingScreen = null;
-			}
-		});
-		ClientTickEvents.END_CLIENT_TICK.register(client -> {
-			rotationManager.tick();
-		});
+  @Override
+  public void onInitializeClient() {
+    LOGGER.info("JuiceAddons Init");
 
-		// Register Commands
-		CommandManager.register();
-		// Register KeyBindings
-		KeyBindings.register();
-	}
+    JuiceConfig.load();
+    ModuleManager.init();
+    AccountManager.init();
+    UpdateUtils.checkUpdate();
+    ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
+      IRC.shutdown();
+      HttpClient.shutdown();
+    });
 
-	public static Identifier id(String path) {
-		return Identifier.fromNamespaceAndPath(MOD_ID, path);
-	}
+    ClientTickEvents.END_CLIENT_TICK.register(client -> {
+      ModuleManager.tick();
+      if (pendingScreen != null) {
+        client.setScreenAndShow(pendingScreen);
+        pendingScreen = null;
+      }
+    });
+    ClientTickEvents.END_CLIENT_TICK.register(client -> {
+      rotationManager.tick();
+    });
+
+    // Register Commands
+    CommandManager.register();
+    // Register KeyBindings
+    KeyBindings.register();
+  }
 }

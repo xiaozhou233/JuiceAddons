@@ -16,7 +16,8 @@ public class ColorUtils {
     return getRainbowColor(System.currentTimeMillis(), index, rainbowCycle, rainbowOffset);
   }
 
-  public static int getRainbowColor(long currentTime, int index, long rainbowCycle, long rainbowOffset) {
+  public static int getRainbowColor(
+      long currentTime, int index, long rainbowCycle, long rainbowOffset) {
     if (rainbowCycle <= 0 || rainbowOffset < 0) {
       throw new IllegalArgumentException("Invalid rainbow configuration");
     }

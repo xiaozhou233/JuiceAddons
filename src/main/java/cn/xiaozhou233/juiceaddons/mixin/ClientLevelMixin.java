@@ -10,18 +10,25 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Observes every particle the client is about to spawn. The hook is shared by
- * server packets and locally spawned particles, so debug modules can inspect the
- * actual position instead of reconstructing it from packet spread values.
+ * Observes every particle the client is about to spawn. The hook is shared by server packets and
+ * locally spawned particles, so debug modules can inspect the actual position instead of
+ * reconstructing it from packet spread values.
  */
 @Mixin(ClientLevel.class)
 public class ClientLevelMixin {
-    @Inject(method = "doAddParticle", at = @At("HEAD"))
-    private void juiceaddons$onParticle(ParticleOptions particle, boolean force, boolean alwaysShow,
-                                        double x, double y, double z,
-                                        double xDist, double yDist, double zDist,
-                                        CallbackInfo ci) {
-        Test.onParticle(particle, x, y, z);
-        AutoFish.onParticle(particle, x, y, z);
-    }
+  @Inject(method = "doAddParticle", at = @At("HEAD"))
+  private void juiceaddons$onParticle(
+      ParticleOptions particle,
+      boolean force,
+      boolean alwaysShow,
+      double x,
+      double y,
+      double z,
+      double xDist,
+      double yDist,
+      double zDist,
+      CallbackInfo ci) {
+    Test.onParticle(particle, x, y, z);
+    AutoFish.onParticle(particle, x, y, z);
+  }
 }

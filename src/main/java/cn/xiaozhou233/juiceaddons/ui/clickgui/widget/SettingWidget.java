@@ -8,47 +8,40 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 
-/**
- * A single row inside a module's settings popup.
- */
+/** A single row inside a module's settings popup. */
 @Environment(EnvType.CLIENT)
 public interface SettingWidget {
 
-    Setting<?> setting();
+  Setting<?> setting();
 
-    int height();
+  int height();
 
-    void render(GuiGraphicsExtractor graphics, Font font,
-                int x, int y, int width, int mouseX, int mouseY);
+  void render(
+      GuiGraphicsExtractor graphics, Font font, int x, int y, int width, int mouseX, int mouseY);
 
-    default boolean mouseClicked(double mouseX, double mouseY, int button,
-                                 int x, int y, int width) {
-        return false;
-    }
+  default boolean mouseClicked(double mouseX, double mouseY, int button, int x, int y, int width) {
+    return false;
+  }
 
-    default void mouseDragged(double mouseX, double mouseY, int x, int y, int width) {
-    }
+  default void mouseDragged(double mouseX, double mouseY, int x, int y, int width) {}
 
-    default void mouseReleased() {
-    }
+  default void mouseReleased() {}
 
-    default boolean isEditing() {
-        return false;
-    }
+  default boolean isEditing() {
+    return false;
+  }
 
-    /** Applies the current text and stops editing (focus loss / close). */
-    default void commitEditing() {
-    }
+  /** Applies the current text and stops editing (focus loss / close). */
+  default void commitEditing() {}
 
-    /** Discards the current text and stops editing (ESC). */
-    default void cancelEditing() {
-    }
+  /** Discards the current text and stops editing (ESC). */
+  default void cancelEditing() {}
 
-    default boolean keyPressed(KeyEvent event) {
-        return false;
-    }
+  default boolean keyPressed(KeyEvent event) {
+    return false;
+  }
 
-    default boolean charTyped(CharacterEvent event) {
-        return false;
-    }
+  default boolean charTyped(CharacterEvent event) {
+    return false;
+  }
 }

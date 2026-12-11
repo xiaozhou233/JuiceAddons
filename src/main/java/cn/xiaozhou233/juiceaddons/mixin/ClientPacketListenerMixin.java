@@ -38,12 +38,14 @@ public class ClientPacketListenerMixin {
   }
 
   @Inject(method = "handleContainerContent", at = @At("HEAD"))
-  private void juiceaddons$onContainerContent(ClientboundContainerSetContentPacket packet, CallbackInfo ci) {
+  private void juiceaddons$onContainerContent(
+      ClientboundContainerSetContentPacket packet, CallbackInfo ci) {
     InventoryUpdateListener.onContainerContent(packet);
   }
 
   @Inject(method = "handleContainerSetSlot", at = @At("HEAD"))
-  private void juiceaddons$onContainerSetSlot(ClientboundContainerSetSlotPacket packet, CallbackInfo ci) {
+  private void juiceaddons$onContainerSetSlot(
+      ClientboundContainerSetSlotPacket packet, CallbackInfo ci) {
     InventoryUpdateListener.onContainerSetSlot(packet);
   }
 

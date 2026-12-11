@@ -13,7 +13,6 @@ import cn.xiaozhou233.juiceaddons.util.Lang;
 import cn.xiaozhou233.juiceaddons.util.Prefix;
 import cn.xiaozhou233.juiceaddons.util.RotationManager;
 import cn.xiaozhou233.juiceaddons.util.RotationUtils;
-
 import java.util.*;
 import java.util.concurrent.ThreadLocalRandom;
 import lombok.Getter;
@@ -103,6 +102,7 @@ public class Nuker extends Module {
 
   /** Fixed rotation speed, as a fraction of {@link RotationManager}'s normal pace. */
   private static final float AIM_SPEED = 0.40f;
+
   private static Nuker instance;
   private final BooleanSetting autoDisabled =
       addSetting(
@@ -161,8 +161,10 @@ public class Nuker extends Module {
               "Settings",
               BlockType.STONE,
               BlockType.class));
+
   /** Recently mined positions -> timestamp, used as a soft selection penalty. */
   private final Map<BlockPos, Long> recentTargets = new HashMap<>();
+
   private BlockPos target;
   private BlockState targetState;
   private Vec3 aimPoint;
@@ -170,8 +172,10 @@ public class Nuker extends Module {
   private BlockPos ignoredCrosshair;
   private long ignoreCrosshairUntilMs;
   private boolean drivingMining;
+
   /** Set when the next aim is an escape and should not wait for humanization. */
   private boolean urgentReaim;
+
   /** Last time the crosshair was pushed off an unmineable block. */
   private long lastEscapeAtMs;
 
@@ -188,8 +192,11 @@ public class Nuker extends Module {
           if (isEnabled() && autoDisabled.get()) {
             if (client.player != null) {
               client.player.sendSystemMessage(
-                  Component.literal(Prefix.PREFIX + Lang.tr("msg.nuker.world_change",
-                          "[Nuker] World Change! Disabled Nuker."))
+                  Component.literal(
+                          Prefix.PREFIX
+                              + Lang.tr(
+                                  "msg.nuker.world_change",
+                                  "[Nuker] World Change! Disabled Nuker."))
                       .withStyle(ChatFormatting.RED));
             }
             setEnabled(false);
@@ -218,6 +225,26 @@ public class Nuker extends Module {
     } catch (RuntimeException exception) {
       JuiceAddons.LOGGER.error("[Nuker] failed to handle AntiCheck packet", exception);
     }
+  }
+
+  private static Vec3 pointOnFace(BlockPos pos, Direction face, double u, double v) {
+    double x = pos.getX();
+    double y = pos.getY();
+    double z = pos.getZ();
+
+    return switch (face) {
+      case DOWN -> new Vec3(x + u, y - FACE_EPSILON, z + v);
+      case UP -> new Vec3(x + u, y + 1.0D + FACE_EPSILON, z + v);
+      case NORTH -> new Vec3(x + u, y + v, z - FACE_EPSILON);
+      case SOUTH -> new Vec3(x + u, y + v, z + 1.0D + FACE_EPSILON);
+      case WEST -> new Vec3(x - FACE_EPSILON, y + u, z + v);
+      case EAST -> new Vec3(x + 1.0D + FACE_EPSILON, y + u, z + v);
+    };
+  }
+
+  private static Vec3 faceCenter(BlockPos pos, Direction face) {
+    return Vec3.atCenterOf(pos)
+        .add(face.getStepX() * 0.5D, face.getStepY() * 0.5D, face.getStepZ() * 0.5D);
   }
 
   private void handleAntiCheck(AntiCheckTrigger trigger) {
@@ -262,32 +289,11 @@ public class Nuker extends Module {
     this.setEnabled(false);
   }
 
-  private static Vec3 pointOnFace(BlockPos pos, Direction face, double u, double v) {
-    double x = pos.getX();
-    double y = pos.getY();
-    double z = pos.getZ();
-
-    return switch (face) {
-      case DOWN -> new Vec3(x + u, y - FACE_EPSILON, z + v);
-      case UP -> new Vec3(x + u, y + 1.0D + FACE_EPSILON, z + v);
-      case NORTH -> new Vec3(x + u, y + v, z - FACE_EPSILON);
-      case SOUTH -> new Vec3(x + u, y + v, z + 1.0D + FACE_EPSILON);
-      case WEST -> new Vec3(x - FACE_EPSILON, y + u, z + v);
-      case EAST -> new Vec3(x + 1.0D + FACE_EPSILON, y + u, z + v);
-    };
-  }
-
-  private static Vec3 faceCenter(BlockPos pos, Direction face) {
-    return Vec3.atCenterOf(pos)
-        .add(face.getStepX() * 0.5D, face.getStepY() * 0.5D, face.getStepZ() * 0.5D);
-  }
-
   @Override
   public void onEnable() {
     mc().player
         .sendSystemMessage(
-            Component.literal(Prefix.PREFIX
-                    + Lang.tr("msg.nuker.enabled", "[Nuker] Enabled."))
+            Component.literal(Prefix.PREFIX + Lang.tr("msg.nuker.enabled", "[Nuker] Enabled."))
                 .withStyle(ChatFormatting.GREEN));
   }
 
@@ -455,8 +461,8 @@ public class Nuker extends Module {
   protected void onDisable() {
     mc().player
         .sendSystemMessage(
-            Component.literal(Prefix.PREFIX
-                    + Lang.tr("msg.nuker.disabled", "[Nuker] Disabled.")).withStyle(ChatFormatting.RED));
+            Component.literal(Prefix.PREFIX + Lang.tr("msg.nuker.disabled", "[Nuker] Disabled."))
+                .withStyle(ChatFormatting.RED));
     this.stopMining(this.mc());
     this.stopAiming();
   }
