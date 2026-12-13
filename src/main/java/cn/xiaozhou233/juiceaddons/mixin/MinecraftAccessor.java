@@ -1,7 +1,7 @@
 package cn.xiaozhou233.juiceaddons.mixin;
 
 import com.mojang.authlib.minecraft.UserApiService;
-import com.mojang.authlib.services.ProfileResult;
+import com.mojang.authlib.yggdrasil.ProfileResult;
 import java.net.Proxy;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.client.Minecraft;

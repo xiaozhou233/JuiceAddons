@@ -18,7 +18,7 @@ public final class KeyBindings {
         KeyMappingHelper.registerKeyMapping(
             new KeyMapping(
                 "key.juiceaddons.open_gui",
-                InputConstants.Type.KEYBOARD,
+                InputConstants.Type.KEYSYM,
                 InputConstants.KEY_GRAVE,
                 CATEGORY));
 

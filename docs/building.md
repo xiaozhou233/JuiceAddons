@@ -2,6 +2,7 @@
 
 JuiceAddons 使用 [Stonecutter](https://stonecutter.kikugie.dev/) 从同一份 `src/` 源码同时构建
 Minecraft **26.2** 和 **26.3**。两个版本各自产出独立 jar，互不影响。
+默认开发版本为 **26.2**，日常写法见 [`multiversion-guide.md`](multiversion-guide.md)。
 
 构建环境：
 
@@ -69,7 +70,7 @@ stonecutter {
 
     create(rootProject) {
         versions '26.2', '26.3'     // 支持的 Minecraft 版本
-        vcsVersion = '26.3'         // 提交到 VCS 时使用的版本
+        vcsVersion = '26.2'         // 默认/提交时使用的版本
     }
 }
 ```
@@ -77,10 +78,10 @@ stonecutter {
 ### `stonecutter.gradle`
 
 ```groovy
-stonecutter.active '26.3'           // 必须在控制器中赋值且只能赋值一次
+stonecutter.active '26.2'           // 默认开发版本，必须在控制器中赋值且只能赋值一次
 
 stonecutter.parameters {
-    // 共享源码使用 26.3 的类名；构建 26.2 时反向替换
+    // 源码默认使用 26.2 的类名；构建 26.3 时由 Stonecutter 自动替换
     replacements.string(current.parsed.matches('<26.3')) {
         replace 'com.mojang.renderpearl.api.pipeline.RenderPipeline',
                 'com.mojang.blaze3d.pipeline.RenderPipeline'
@@ -153,7 +154,7 @@ dependencies {
 
 Stonecutter 把每个 Minecraft 版本注册为 `versions/<版本>/` 下的 Gradle 子项目。
 
-- **活动版本**（`stonecutter.active`，当前为 `26.3`）直接编译根目录的 `src/`。
+- **活动版本**（`stonecutter.active`，默认 `26.2`）直接编译根目录的 `src/`。
 - **非活动版本** 编译 `versions/<版本>/build/generated/stonecutter/` 下的处理结果。
 - 处理过程包括：
   - 展开/注释 `//? if ...` 条件代码；
@@ -161,7 +162,7 @@ Stonecutter 把每个 Minecraft 版本注册为 `versions/<版本>/` 下的 Grad
 
 因此：
 
-> 根目录 `src/` 始终应保持“活动版本”的写法。当前活动版本是 26.3，所以源码里直接写 26.3 的类名。
+> 根目录 `src/` 始终应保持“活动版本”的写法。默认活动版本是 26.2，所以源码里直接写 26.2 的类名。
 
 切换版本时（`stonecutterSwitchTo26.2` 或 IDE 插件），Stonecutter 会把目标版本的处理结果合并回
 `src/`，包括条件注释和替换，因此来回切换是安全的、可逆的。
@@ -178,31 +179,32 @@ Stonecutter 把每个 Minecraft 版本注册为 `versions/<版本>/` 下的 Grad
 if (account.type == Account.Type.ONLINE) {
   Proxy proxy = accessor.juiceaddons$getProxy();
   //? if >=26.3 {
-  UserApiService userApiService =
+  /*UserApiService userApiService =
       com.mojang.authlib.services.MinecraftServicesDiscoveryService.create(proxy, true)
           .createUserApiService(user.getAccessToken());
-  //?} else {
-  /*com.mojang.authlib.Environment environment =
+  *///?} else {
+  com.mojang.authlib.Environment environment =
       EnvironmentParser.getEnvironmentFromProperties()
           .orElse(com.mojang.authlib.yggdrasil.YggdrasilEnvironment.PROD.getEnvironment());
   UserApiService userApiService =
       new com.mojang.authlib.yggdrasil.YggdrasilUserApiService(
           user.getAccessToken(), proxy, environment);
-  *///?}
+  //?}
 
   accessor.juiceaddons$setUserApiService(userApiService);
 }
 ```
 
-活动版本（26.3）下 26.3 分支是正常代码，26.2 分支被注释；构建 26.2 时会自动反转。
+默认活动版本（26.2）下 26.2 分支是正常代码，26.3 分支被注释；切到 26.3 时会自动反转。
 
 常用语法：
 
 ```java
 //? if >=26.3 {
-// 仅 26.3+
-//?} else {
-/* 26.2 代码 *///?}
+/* 仅 26.3+ 的代码
+*///?} else {
+// 26.2 代码
+//?}
 
 //? if <26.3
 someOldMethod();
@@ -212,7 +214,7 @@ someOldMethod();
 
 纯重命名不需要写条件注释，直接登记在 `stonecutter.gradle`：
 
-| 源码中的 26.3 名称 | 构建 26.2 时替换为 |
+| 26.3 名称（构建 26.3 时） | 26.2 名称（默认源码写法） |
 | --- | --- |
 | `com.mojang.renderpearl.api.pipeline.RenderPipeline` | `com.mojang.blaze3d.pipeline.RenderPipeline` |
 | `com.mojang.renderpearl.api.textures.*` | `com.mojang.blaze3d.textures.*` |
@@ -220,7 +222,8 @@ someOldMethod();
 | `InputConstants.Type.KEYBOARD` | `InputConstants.Type.KEYSYM` |
 | `InputConstants.isKeyDown(key)` | `InputConstants.isKeyDown(minecraft.getWindow(), key)` |
 
-Stonecutter 的字符串替换是双向的：切回 26.3 时会自动还原。
+默认 `src/` 写右侧的 26.2 名称；构建 26.3 时 Stonecutter 会自动换成左侧。
+字符串替换是双向的：切到 26.3 开发时源码会变成左侧写法，切回 26.2 时再还原。
 
 ### 4.3 已处理的 26.2 → 26.3 API 变化
 
@@ -288,7 +291,7 @@ Minecraft 版本号本身来自 `settings.gradle` 的 `versions` 列表，`build
 
 3. 如果新版本有 API 改名，在 `stonecutter.gradle` 的 `replacements` 中补充规则，或使用
    `//? if ...` 条件代码。
-4. 用 `./gradlew stonecutterSwitchTo26.4` 切换活动版本，修正编译错误后切回 26.3。
+4. 用 `./gradlew stonecutterSwitchTo26.4` 切换活动版本，修正编译错误后切回 26.2。
 5. 执行 `./gradlew buildAll` 验证全部版本。
 
 ---

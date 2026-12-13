@@ -29,7 +29,7 @@ stonecutter {
 	create(rootProject) {
 		// Every version is built from the shared source in `src/`
 		versions '26.2', '26.3'
-		vcsVersion = '26.3'
+		vcsVersion = '26.2'
 	}
 }
 

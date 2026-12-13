@@ -9,7 +9,7 @@ import com.google.gson.JsonObject;
 import com.mojang.authlib.EnvironmentParser;
 import com.mojang.authlib.GameProfile;
 import com.mojang.authlib.minecraft.UserApiService;
-import com.mojang.authlib.services.ProfileResult;
+import com.mojang.authlib.yggdrasil.ProfileResult;
 import java.io.Reader;
 import java.io.Writer;
 import java.net.Proxy;
@@ -286,18 +286,18 @@ public final class AccountManager {
     if (account.type == Account.Type.ONLINE) {
       Proxy proxy = accessor.juiceaddons$getProxy();
       //? if >=26.3 {
-      UserApiService userApiService =
+      /*UserApiService userApiService =
           com.mojang.authlib.services.MinecraftServicesDiscoveryService.create(proxy, true)
               .createUserApiService(user.getAccessToken());
-      //?} else {
-      /*com.mojang.authlib.Environment environment =
+      *///?} else {
+      com.mojang.authlib.Environment environment =
           EnvironmentParser.getEnvironmentFromProperties()
               .orElse(
                   com.mojang.authlib.yggdrasil.YggdrasilEnvironment.PROD.getEnvironment());
       UserApiService userApiService =
           new com.mojang.authlib.yggdrasil.YggdrasilUserApiService(
               user.getAccessToken(), proxy, environment);
-      *///?}
+      //?}
 
       accessor.juiceaddons$setUserApiService(userApiService);
       accessor.juiceaddons$setUserPropertiesFuture(

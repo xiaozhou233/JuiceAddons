@@ -7,8 +7,8 @@ For setup instructions, please see the [Fabric Documentation page](https://docs.
 ## Building
 
 The mod targets Minecraft **26.2** and **26.3** from a single source tree using
-[Stonecutter](https://stonecutter.kikugie.dev/). Version-specific dependencies live in
-`stonecutter.properties.toml`.
+[Stonecutter](https://stonecutter.kikugie.dev/). The default development version is **26.2**;
+version-specific dependencies live in `stonecutter.properties.toml`.
 
 ```bash
 # Build both versions (jars are written to versions/<mc-version>/build/libs/)
@@ -18,7 +18,7 @@ The mod targets Minecraft **26.2** and **26.3** from a single source tree using
 ./gradlew :26.2:build
 ./gradlew :26.3:build
 
-# Switch the version used by the IDE and run configurations
+# Switch the active development version (default: 26.2)
 ./gradlew stonecutterSwitchTo26.2
 ./gradlew stonecutterSwitchTo26.3
 ```
@@ -35,6 +35,7 @@ The mod targets Minecraft **26.2** and **26.3** from a single source tree using
 ## Documentation
 
 - [多版本构建](docs/building.md) — Stonecutter 同时构建 26.2 / 26.3、版本切换、条件代码与 API 差异。
+- [多版本开发指南](docs/multiversion-guide.md) — 默认 26.2 下日常怎么写代码、处理版本差异、提交前检查。
 - [Pathfinding](docs/pathfinding.md) — D* Lite / Theta* search, unloaded-chunk estimation, debug rendering, auto-walk with `/ja walk`, and the public API.
 
 ## License
