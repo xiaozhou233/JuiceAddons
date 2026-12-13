@@ -252,6 +252,10 @@ Stonecutter 的字符串替换是双向的：切回 26.3 时会自动还原。
 运行目录统一为根目录的 `run/`，由 `build.gradle` 中的
 `runConfigs.all { runDirectory = rootProject.file('run') }` 指定。
 
+> 根项目没有 `runClient`：运行任务只存在于版本子项目中（`:26.2:runClient`、`:26.3:runClient`）。
+> 不建议在根项目用 `dependsOn` 做 `runClient` 别名，因为 Gradle 的 `--args` / `--debug-jvm`
+> 只对 `JavaExec` 任务生效，别名会让这些参数直接报 `Unknown command-line option`。
+
 ---
 
 ## 6. 新增/升级依赖
