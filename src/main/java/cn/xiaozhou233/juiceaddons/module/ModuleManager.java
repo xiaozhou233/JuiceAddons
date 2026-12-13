@@ -237,7 +237,7 @@ public final class ModuleManager {
         continue;
       }
 
-      boolean down = InputConstants.isKeyDown(minecraft.getWindow(), key);
+      boolean down = InputConstants.isKeyDown(key);
       boolean wasDown = KEY_STATES.getOrDefault(key, false);
       if (canToggle && down && !wasDown) {
         module.toggle();

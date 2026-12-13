@@ -186,7 +186,12 @@ public final class MicrosoftLoginScreen extends Screen {
       return;
     }
 
-    Util.getPlatform().openUri(this.deviceCode.getDirectVerificationUri());
+    //? if >=26.3 {
+    com.mojang.blaze3d.Blaze3D.openUri(
+        java.net.URI.create(this.deviceCode.getDirectVerificationUri()));
+    //?} else {
+    /*Util.getPlatform().openUri(this.deviceCode.getDirectVerificationUri());
+    *///?}
   }
 
   private void copyCode() {

@@ -3,6 +3,7 @@ package cn.xiaozhou233.juiceaddons.ui.clickgui;
 import cn.xiaozhou233.juiceaddons.module.Module;
 import cn.xiaozhou233.juiceaddons.render.Render2D;
 import cn.xiaozhou233.juiceaddons.util.Lang;
+import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.gui.Font;
@@ -10,7 +11,6 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.util.Util;
-import org.lwjgl.glfw.GLFW;
 
 /**
  * Top bar text field. While focused, ESC removes focus (handled by the screen) and every printable
@@ -132,7 +132,7 @@ public final class SearchBar {
       return false;
     }
 
-    if (event.key() == GLFW.GLFW_KEY_BACKSPACE) {
+    if (event.key() == InputConstants.KEY_BACKSPACE) {
       if (!this.query.isEmpty()) {
         this.query = this.query.substring(0, this.query.length() - 1);
       }

@@ -100,7 +100,7 @@ public final class ModuleEntry {
     if (key < 0) {
       return Lang.tr("gui.keybind.none", "NONE");
     }
-    return InputConstants.Type.KEYSYM.getOrCreate(key).getDisplayName().getString();
+    return InputConstants.Type.KEYBOARD.getOrCreate(key).getDisplayName().getString();
   }
 
   private int chipWidth(Font font, boolean capturing) {

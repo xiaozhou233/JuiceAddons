@@ -1,0 +1,19 @@
+stonecutter.active '26.3'
+
+// The 26.3 API moved/renamed some classes. Shared sources use the 26.3 names, so older versions
+// are translated back with these replacements when they are built.
+stonecutter.parameters {
+	replacements.string(current.parsed.matches('<26.3')) {
+		replace 'com.mojang.renderpearl.api.pipeline.RenderPipeline', 'com.mojang.blaze3d.pipeline.RenderPipeline'
+		replace 'com.mojang.renderpearl.api.textures.', 'com.mojang.blaze3d.textures.'
+		replace 'com.mojang.authlib.services.ProfileResult', 'com.mojang.authlib.yggdrasil.ProfileResult'
+		replace 'InputConstants.Type.KEYBOARD', 'InputConstants.Type.KEYSYM'
+		replace 'InputConstants.isKeyDown(key)', 'InputConstants.isKeyDown(minecraft.getWindow(), key)'
+	}
+}
+
+tasks.register('buildAll') {
+	group = 'build'
+	description = 'Builds the mod for every supported Minecraft version.'
+	dependsOn stonecutter.tasks.names('build')
+}

@@ -4,6 +4,25 @@
 
 For setup instructions, please see the [Fabric Documentation page](https://docs.fabricmc.net/develop/getting-started/creating-a-project#setting-up) related to the IDE that you are using.
 
+## Building
+
+The mod targets Minecraft **26.2** and **26.3** from a single source tree using
+[Stonecutter](https://stonecutter.kikugie.dev/). Version-specific dependencies live in
+`stonecutter.properties.toml`.
+
+```bash
+# Build both versions (jars are written to versions/<mc-version>/build/libs/)
+./gradlew buildAll
+
+# Build a single version
+./gradlew :26.2:build
+./gradlew :26.3:build
+
+# Switch the version used by the IDE and run configurations
+./gradlew stonecutterSwitchTo26.2
+./gradlew stonecutterSwitchTo26.3
+```
+
 ## Usage
 
 - Press `` ` `` to open the ClickGUI (also available from Mod Menu and `/juiceaddons`).
@@ -15,6 +34,7 @@ For setup instructions, please see the [Fabric Documentation page](https://docs.
 
 ## Documentation
 
+- [多版本构建](docs/building.md) — Stonecutter 同时构建 26.2 / 26.3、版本切换、条件代码与 API 差异。
 - [Pathfinding](docs/pathfinding.md) — D* Lite / Theta* search, unloaded-chunk estimation, debug rendering, auto-walk with `/ja walk`, and the public API.
 
 ## License

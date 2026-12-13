@@ -10,6 +10,7 @@ import cn.xiaozhou233.juiceaddons.ui.accountswitcher.AccountSwitcherScreen;
 import cn.xiaozhou233.juiceaddons.ui.clickgui.widget.SettingWidget;
 import cn.xiaozhou233.juiceaddons.ui.hud.HudRender;
 import cn.xiaozhou233.juiceaddons.util.Lang;
+import com.mojang.blaze3d.platform.InputConstants;
 import java.util.ArrayList;
 import java.util.List;
 import net.fabricmc.api.EnvType;
@@ -22,7 +23,6 @@ import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
-import org.lwjgl.glfw.GLFW;
 
 /**
  * The mod's only configuration and feature GUI.
@@ -543,8 +543,8 @@ public class ClickGUIScreen extends Screen {
       String name = this.capturingModule.getName();
 
       if (event.isEscape()
-          || event.key() == GLFW.GLFW_KEY_BACKSPACE
-          || event.key() == GLFW.GLFW_KEY_DELETE) {
+          || event.key() == InputConstants.KEY_BACKSPACE
+          || event.key() == InputConstants.KEY_DELETE) {
         config.setKeybind(name, -1);
       } else {
         config.setKeybind(name, event.key());
@@ -579,7 +579,7 @@ public class ClickGUIScreen extends Screen {
       return true;
     }
 
-    if (event.key() == GLFW.GLFW_KEY_GRAVE_ACCENT) {
+    if (event.key() == InputConstants.KEY_GRAVE) {
       this.onClose();
       return true;
     }

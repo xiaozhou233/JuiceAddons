@@ -3,7 +3,7 @@ package cn.xiaozhou233.juiceaddons.account;
 import cn.xiaozhou233.juiceaddons.util.Lang;
 import com.google.gson.JsonObject;
 import com.mojang.authlib.GameProfile;
-import com.mojang.authlib.yggdrasil.ProfileResult;
+import com.mojang.authlib.services.ProfileResult;
 import java.io.IOException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;

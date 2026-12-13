@@ -5,6 +5,7 @@ import cn.xiaozhou233.juiceaddons.account.AccountManager;
 import cn.xiaozhou233.juiceaddons.account.MicrosoftAuthService;
 import cn.xiaozhou233.juiceaddons.ui.clickgui.GuiText;
 import cn.xiaozhou233.juiceaddons.util.Lang;
+import com.mojang.blaze3d.platform.InputConstants;
 import java.util.ArrayList;
 import java.util.List;
 import net.fabricmc.api.EnvType;
@@ -21,7 +22,6 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
-import org.lwjgl.glfw.GLFW;
 
 /**
  * Native account list with add / edit / delete / use buttons.
@@ -729,7 +729,7 @@ public class AccountSwitcherScreen extends Screen {
         this.onClose();
         return true;
       }
-      if (event.key() == GLFW.GLFW_KEY_ENTER || event.key() == GLFW.GLFW_KEY_KP_ENTER) {
+      if (event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER) {
         if (this.saveButton.active) {
           this.save();
         }

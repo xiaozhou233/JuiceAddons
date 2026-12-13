@@ -1,0 +1,17 @@
+# Properties shared by every version
+mod.id = "juiceaddons"
+mod.name = "JuiceAddons"
+mod.group = "cn.xiaozhou233.juiceaddons"
+mod.version = "1.2.3"
+
+deps.fabric_loader = "0.20.1"
+
+["26.2"]
+mod.mc_compat = "~26.2"
+deps.fabric_api = "0.161.2+26.2"
+deps.modmenu = "20.0.5"
+
+["26.3"]
+mod.mc_compat = "~26.3"
+deps.fabric_api = "0.169.4+26.3"
+deps.modmenu = "21.0.3"

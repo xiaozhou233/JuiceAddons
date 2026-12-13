@@ -4,8 +4,32 @@ pluginManagement {
 			name = 'Fabric'
 			url = 'https://maven.fabricmc.net/'
 		}
+		maven {
+			name = 'KikuGie Releases'
+			url = 'https://maven.kikugie.dev/releases'
+		}
+		maven {
+			name = 'KikuGie Snapshots'
+			url = 'https://maven.kikugie.dev/snapshots'
+		}
 		mavenCentral()
 		gradlePluginPortal()
+	}
+}
+
+plugins {
+	id 'dev.kikugie.stonecutter' version '0.10.1'
+}
+
+stonecutter {
+	// This project uses Groovy build scripts
+	kotlinController = false
+	centralScript = 'build.gradle'
+
+	create(rootProject) {
+		// Every version is built from the shared source in `src/`
+		versions '26.2', '26.3'
+		vcsVersion = '26.3'
 	}
 }
 

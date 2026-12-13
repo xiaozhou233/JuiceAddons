@@ -6,6 +6,7 @@ import cn.xiaozhou233.juiceaddons.module.setting.Setting;
 import cn.xiaozhou233.juiceaddons.render.Render2D;
 import cn.xiaozhou233.juiceaddons.ui.clickgui.ClickGuiTheme;
 import cn.xiaozhou233.juiceaddons.ui.clickgui.GuiText;
+import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.gui.Font;
@@ -13,7 +14,6 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.util.Util;
-import org.lwjgl.glfw.GLFW;
 
 /**
  * Numeric setting rendered as a text field. Click the row to start editing, Enter commits, ESC
@@ -155,15 +155,15 @@ public final class NumberWidget implements SettingWidget {
     }
 
     switch (event.key()) {
-      case GLFW.GLFW_KEY_ESCAPE -> {
+      case InputConstants.KEY_ESCAPE -> {
         this.cancelEditing();
         return true;
       }
-      case GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER, GLFW.GLFW_KEY_TAB -> {
+      case InputConstants.KEY_RETURN, InputConstants.KEY_NUMPADENTER, InputConstants.KEY_TAB -> {
         this.apply();
         return true;
       }
-      case GLFW.GLFW_KEY_BACKSPACE -> {
+      case InputConstants.KEY_BACKSPACE -> {
         if (this.selectAll) {
           this.buffer = "";
           this.cursor = 0;
@@ -175,7 +175,7 @@ public final class NumberWidget implements SettingWidget {
         }
         return true;
       }
-      case GLFW.GLFW_KEY_DELETE -> {
+      case InputConstants.KEY_DELETE -> {
         if (this.selectAll) {
           this.buffer = "";
           this.cursor = 0;
@@ -186,7 +186,7 @@ public final class NumberWidget implements SettingWidget {
         }
         return true;
       }
-      case GLFW.GLFW_KEY_LEFT -> {
+      case InputConstants.KEY_LEFT -> {
         if (this.selectAll) {
           this.cursor = 0;
           this.selectAll = false;
@@ -195,7 +195,7 @@ public final class NumberWidget implements SettingWidget {
         }
         return true;
       }
-      case GLFW.GLFW_KEY_RIGHT -> {
+      case InputConstants.KEY_RIGHT -> {
         if (this.selectAll) {
           this.cursor = this.buffer.length();
           this.selectAll = false;
@@ -204,12 +204,12 @@ public final class NumberWidget implements SettingWidget {
         }
         return true;
       }
-      case GLFW.GLFW_KEY_HOME -> {
+      case InputConstants.KEY_HOME -> {
         this.cursor = 0;
         this.selectAll = false;
         return true;
       }
-      case GLFW.GLFW_KEY_END -> {
+      case InputConstants.KEY_END -> {
         this.cursor = this.buffer.length();
         this.selectAll = false;
         return true;

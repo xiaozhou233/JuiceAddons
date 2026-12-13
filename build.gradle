@@ -3,29 +3,31 @@ plugins {
 	id 'maven-publish'
 }
 
+def modVersion = sc.properties.get('mod.version')
+
+// Includes the Minecraft version in the jar name, e.g. juiceaddons-1.2.3+26.2.jar
+version = "${modVersion}+${sc.current.version}"
+base.archivesName = sc.properties.get('mod.id')
+
 repositories {
 	// Add repositories to retrieve artifacts from in here.
 	// You should only use this when depending on other mods because
 	// Loom adds the essential maven repositories to download Minecraft and libraries from automatically.
 	// See https://docs.gradle.org/current/userguide/declaring_repositories.html
 	// for more information about repositories.
-
-	repositories {
-		maven {
-			name = "Terraformers"
-			url = "https://maven.terraformersmc.com/"
-		}
+	maven {
+		name = "Terraformers"
+		url = "https://maven.terraformersmc.com/"
 	}
-
 }
 
 dependencies {
-	// To change the versions see the gradle.properties file
-	minecraft "com.mojang:minecraft:${project.minecraft_version}"
-	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	// Versions are defined in stonecutter.properties.toml
+	minecraft "com.mojang:minecraft:${sc.current.version}"
+	implementation "net.fabricmc:fabric-loader:${sc.properties.get('deps.fabric_loader')}"
 
 	// Fabric API. This is technically optional, but you probably want it anyway.
-	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+	implementation "net.fabricmc.fabric-api:fabric-api:${sc.properties.get('deps.fabric_api')}"
 
 	// Source: https://mvnrepository.com/artifact/org.projectlombok/lombok
 	compileOnly("org.projectlombok:lombok:1.18.48")
@@ -44,15 +46,25 @@ dependencies {
 	implementation("org.jetbrains.kotlin:kotlin-stdlib:2.2.21")
 	include("org.jetbrains.kotlin:kotlin-stdlib:2.2.21")
 
-	implementation "com.terraformersmc:modmenu:${project.modmenu_version}"
+	implementation "com.terraformersmc:modmenu:${sc.properties.get('deps.modmenu')}"
+}
+
+loom {
+	runConfigs.all {
+		// Share the run directory between all Minecraft versions
+		runDirectory = rootProject.file('run')
+	}
 }
 
 processResources {
-	def version = project.version
-	inputs.property "version", version
+	def minecraftCompat = sc.properties.get('mod.mc_compat')
+	def loaderVersion = sc.properties.get('deps.fabric_loader')
+	inputs.property "version", modVersion
+	inputs.property "minecraft", minecraftCompat
+	inputs.property "loader", loaderVersion
 
 	filesMatching("fabric.mod.json") {
-		expand "version": version
+		expand "version": modVersion, "minecraft": minecraftCompat, "loader": loaderVersion
 	}
 }
 
@@ -71,11 +83,11 @@ java {
 }
 
 jar {
-	def projectName = project.name
+	def projectName = sc.properties.get('mod.id')
 	inputs.property "projectName", projectName
 
-	from("LICENSE") {
-		rename { "${it}_$projectName"}
+	from(rootProject.file("LICENSE")) {
+		rename { "${it}_$projectName" }
 	}
 }
 
