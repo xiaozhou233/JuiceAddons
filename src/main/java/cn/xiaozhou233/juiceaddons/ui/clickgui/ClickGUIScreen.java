@@ -438,7 +438,7 @@ public class ClickGUIScreen extends Screen {
     if (this.languageButtonContains(mouseX, mouseY)) {
       this.commitEditors();
       this.capturingModule = null;
-      if (button == 1) {
+      if (button == InputConstants.MOUSE_BUTTON_RIGHT) {
         Lang.reset();
       } else {
         Lang.toggle();

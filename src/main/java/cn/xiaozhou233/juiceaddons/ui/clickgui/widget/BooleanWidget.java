@@ -6,6 +6,7 @@ import cn.xiaozhou233.juiceaddons.module.setting.Setting;
 import cn.xiaozhou233.juiceaddons.render.Render2D;
 import cn.xiaozhou233.juiceaddons.ui.clickgui.ClickGuiTheme;
 import cn.xiaozhou233.juiceaddons.ui.clickgui.GuiText;
+import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.gui.Font;
@@ -59,7 +60,8 @@ public final class BooleanWidget implements SettingWidget {
 
   @Override
   public boolean mouseClicked(double mouseX, double mouseY, int button, int x, int y, int width) {
-    if (button != 0 || !GuiText.inside(mouseX, mouseY, x, y, width, HEIGHT)) {
+    if (button != InputConstants.MOUSE_BUTTON_LEFT
+        || !GuiText.inside(mouseX, mouseY, x, y, width, HEIGHT)) {
       return false;
     }
 

@@ -242,19 +242,19 @@ public final class ModuleEntry {
       Font font = Minecraft.getInstance().font;
       int chevronX = this.chipX(x, width, font, false) - 12;
 
-      if (button == 0
+      if (button == InputConstants.MOUSE_BUTTON_LEFT
           && this.hasSettings()
           && GuiText.inside(mouseX, mouseY, chevronX, y, 12, ClickGuiTheme.ROW_HEIGHT)) {
         this.toggleExpanded();
         return true;
       }
 
-      if (button == 0) {
+      if (button == InputConstants.MOUSE_BUTTON_LEFT) {
         this.module.toggle();
         return true;
       }
 
-      if (button == 1) {
+      if (button == InputConstants.MOUSE_BUTTON_RIGHT) {
         this.toggleExpanded();
         return true;
       }

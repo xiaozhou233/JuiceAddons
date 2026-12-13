@@ -131,7 +131,8 @@ public final class NumberWidget implements SettingWidget {
 
   @Override
   public boolean mouseClicked(double mouseX, double mouseY, int button, int x, int y, int width) {
-    if (button != 0 || !GuiText.inside(mouseX, mouseY, x, y, width, HEIGHT)) {
+    if (button != InputConstants.MOUSE_BUTTON_LEFT
+        || !GuiText.inside(mouseX, mouseY, x, y, width, HEIGHT)) {
       return false;
     }
 

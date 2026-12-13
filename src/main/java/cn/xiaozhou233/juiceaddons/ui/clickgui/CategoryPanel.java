@@ -7,6 +7,7 @@ import cn.xiaozhou233.juiceaddons.module.ModuleCategory;
 import cn.xiaozhou233.juiceaddons.module.ModuleManager;
 import cn.xiaozhou233.juiceaddons.render.Render2D;
 import cn.xiaozhou233.juiceaddons.ui.clickgui.widget.SettingWidget;
+import com.mojang.blaze3d.platform.InputConstants;
 import java.util.ArrayList;
 import java.util.List;
 import net.fabricmc.api.EnvType;
@@ -299,7 +300,8 @@ public final class CategoryPanel {
         continue;
       }
 
-      if (button == 0 && entry.hitKeyChip(mouseX, mouseY, contentX(), cursor, contentWidth())) {
+      if (button == InputConstants.MOUSE_BUTTON_LEFT
+          && entry.hitKeyChip(mouseX, mouseY, contentX(), cursor, contentWidth())) {
         screen.startKeyCapture(entry.getModule());
         return true;
       }

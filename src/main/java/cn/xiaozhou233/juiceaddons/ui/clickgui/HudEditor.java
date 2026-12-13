@@ -6,6 +6,7 @@ import cn.xiaozhou233.juiceaddons.module.modules.macro.AutoFish;
 import cn.xiaozhou233.juiceaddons.render.Render2D;
 import cn.xiaozhou233.juiceaddons.ui.hud.HudRender;
 import cn.xiaozhou233.juiceaddons.util.Lang;
+import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.gui.Font;
@@ -105,14 +106,14 @@ public final class HudEditor {
 
     if (GuiText.inside(
         mouseX, mouseY, islandX, islandY, HudRender.ISLAND_WIDTH, HudRender.ISLAND_HEIGHT)) {
-      if (button == 1) {
+      if (button == InputConstants.MOUSE_BUTTON_RIGHT) {
         config.dynamicIsland.x = -1;
         config.dynamicIsland.y = DEFAULT_ISLAND_Y;
         JuiceConfig.save();
         return true;
       }
 
-      if (button == 0) {
+      if (button == InputConstants.MOUSE_BUTTON_LEFT) {
         this.draggingIsland = true;
         this.grabOffsetX = (int) Math.round(mouseX - islandX);
         this.grabOffsetY = (int) Math.round(mouseY - islandY);
@@ -130,14 +131,14 @@ public final class HudEditor {
     int timerY = config.fishTimer.y;
 
     if (GuiText.inside(mouseX, mouseY, timerX, timerY, timerWidth, HudRender.TIMER_HEIGHT)) {
-      if (button == 1) {
+      if (button == InputConstants.MOUSE_BUTTON_RIGHT) {
         config.fishTimer.x = -1;
         config.fishTimer.y = DEFAULT_TIMER_Y;
         JuiceConfig.save();
         return true;
       }
 
-      if (button == 0) {
+      if (button == InputConstants.MOUSE_BUTTON_LEFT) {
         this.draggingTimer = true;
         this.grabOffsetX = (int) Math.round(mouseX - timerX);
         this.grabOffsetY = (int) Math.round(mouseY - timerY);
