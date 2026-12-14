@@ -7,6 +7,7 @@ import cn.xiaozhou233.juiceaddons.module.ModuleCategory;
 import cn.xiaozhou233.juiceaddons.module.setting.BooleanSetting;
 import cn.xiaozhou233.juiceaddons.module.setting.EnumDisplayName;
 import cn.xiaozhou233.juiceaddons.module.setting.EnumSetting;
+import cn.xiaozhou233.juiceaddons.module.setting.NumberSetting;
 import cn.xiaozhou233.juiceaddons.network.listener.AntiCheckTrigger;
 import cn.xiaozhou233.juiceaddons.util.BlockUtils;
 import cn.xiaozhou233.juiceaddons.util.Lang;
@@ -54,9 +55,6 @@ import net.minecraft.world.phys.Vec3;
  */
 @Environment(EnvType.CLIENT)
 public class Nuker extends Module {
-  /** Maximum eye-to-block distance, in blocks. */
-  private static final double RANGE = 4D;
-
   /** How many of the best-scored candidates are tested for visibility each tick. */
   private static final int MAX_CANDIDATES_PER_TICK = 32;
 
@@ -95,6 +93,9 @@ public class Nuker extends Module {
 
   /** Briefly ignore the crosshair block after it changed or was mined. */
   private static final long CROSSHAIR_IGNORE_MS = 500L;
+
+  /** Minimum delay between timeout notifications, so a stuck loop cannot spam chat. */
+  private static final long TIMEOUT_NOTIFY_COOLDOWN_MS = 2000L;
 
   private static final int GLOW_COLOR = 0xFFFF00FF;
 
@@ -161,6 +162,36 @@ public class Nuker extends Module {
               "Settings",
               BlockType.STONE,
               BlockType.class));
+  private final NumberSetting range =
+      addSetting(
+          NumberSetting.integer(
+              "range",
+              "Range",
+              "Radius in blocks to search for blocks to mine. The client's interaction range still"
+                  + " limits what can be reached.",
+              "Settings",
+              4,
+              1,
+              8));
+  private final NumberSetting targetTimeout =
+      addSetting(
+          NumberSetting.integer(
+              "targetTimeout",
+              "Target Timeout (ms)",
+              "Give up on a block that has not disappeared after this long and mine the next one."
+                  + " 0 disables.",
+              "Settings",
+              10000,
+              0,
+              60000));
+  private final BooleanSetting targetTimeoutNotify =
+      addSetting(
+          new BooleanSetting(
+              "targetTimeoutNotify",
+              "Timeout Notify",
+              "Show a message when a target times out and Nuker mines the next block.",
+              "Settings",
+              true));
 
   /** Recently mined positions -> timestamp, used as a soft selection penalty. */
   private final Map<BlockPos, Long> recentTargets = new HashMap<>();
@@ -169,6 +200,21 @@ public class Nuker extends Module {
   private BlockState targetState;
   private Vec3 aimPoint;
   private long lastAimAtMs;
+
+  /**
+   * When mining of the current target actually started, or 0 while the crosshair has not reached it
+   * yet. Used by the target timeout, so the time spent rotating does not count as mining time.
+   */
+  private long targetStartMs;
+
+  /**
+   * When the target started waiting for the aim to land on it, or 0 while not stalling. The clock
+   * only starts after the aim has stopped with the crosshair on neither the target nor another
+   * mineable block, so a point the crosshair can never reach is abandoned instead of re-aimed at
+   * forever.
+   */
+  private long targetStallMs;
+
   private BlockPos ignoredCrosshair;
   private long ignoreCrosshairUntilMs;
   private boolean drivingMining;
@@ -178,6 +224,9 @@ public class Nuker extends Module {
 
   /** Last time the crosshair was pushed off an unmineable block. */
   private long lastEscapeAtMs;
+
+  /** Last time the target timeout message was shown. */
+  private long lastTimeoutNotifyMs;
 
   public Nuker() {
     super("Nuker", "Automatically mines nearby matching blocks.", ModuleCategory.MACRO, false);
@@ -343,7 +392,10 @@ public class Nuker extends Module {
       this.driveMining(minecraft);
     }
 
-    BlockHitResult crosshair = minecraft.hitResult instanceof BlockHitResult hit ? hit : null;
+    BlockHitResult crosshair =
+        minecraft.hitResult instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK
+            ? hit
+            : null;
     BlockPos crosshairPos = crosshair != null ? crosshair.getBlockPos() : null;
     long now = Util.getMillis();
 
@@ -362,6 +414,8 @@ public class Nuker extends Module {
         this.target = null;
         this.aimPoint = null;
         this.targetState = null;
+        this.targetStartMs = 0L;
+        this.targetStallMs = 0L;
         // Leave for the next block right away instead of waiting for a
         // humanized reaction delay, while the held attack sits on the
         // block that was just replaced.
@@ -375,6 +429,37 @@ public class Nuker extends Module {
             && now < this.ignoreCrosshairUntilMs;
     boolean crosshairValid =
         crosshairPos != null && !crosshairIgnored && this.isSelectable(level, player, crosshairPos);
+
+    // The aim has stopped but the crosshair is still not on the target and not
+    // on another mineable block: the aim point cannot be hit, for example
+    // because it is just out of the client's interaction range. Track that
+    // time so the target can be abandoned instead of re-aimed at forever.
+    if (this.target == null || this.targetStartMs > 0L || crosshairValid) {
+      this.targetStallMs = 0L;
+    } else if (this.targetStallMs == 0L && !rotation.isRotating()) {
+      // Start the clock once the aim has settled for the first time. The
+      // re-aims that follow belong to the same stalled attempt, so they must
+      // not reset it.
+      this.targetStallMs = now;
+    }
+
+    // Give up on a target that does not disappear in time. The same timeout
+    // also covers aiming at a point the crosshair never lands on.
+    long targetTimeoutMs = Math.round(this.targetTimeout.get());
+    if (this.target != null && targetTimeoutMs > 0L) {
+      boolean miningTimedOut =
+          this.targetStartMs > 0L && now - this.targetStartMs >= targetTimeoutMs;
+      boolean aimTimedOut =
+          this.targetStallMs > 0L && now - this.targetStallMs >= targetTimeoutMs;
+      if (miningTimedOut || aimTimedOut) {
+        BlockPos timedOut = this.target;
+        this.giveUpTarget(timedOut, now);
+        // The crosshair may still be on the block; do not let the branch below
+        // re-select it in the same tick.
+        crosshairValid = false;
+        this.notifyTargetTimeout(timedOut, now);
+      }
+    }
 
     // Do not reselect while an aim is still running: every tick would restart
     // the rotation and it would never reach the target.
@@ -395,6 +480,8 @@ public class Nuker extends Module {
         this.target = null;
         this.aimPoint = null;
         this.targetState = null;
+        this.targetStartMs = 0L;
+        this.targetStallMs = 0L;
       }
     }
 
@@ -405,8 +492,14 @@ public class Nuker extends Module {
         }
         this.target = crosshairPos.immutable();
         this.targetState = level.getBlockState(crosshairPos);
+        this.targetStartMs = now;
+        this.targetStallMs = 0L;
       } else if (this.targetState == null) {
         this.targetState = level.getBlockState(crosshairPos);
+      } else if (this.targetStartMs == 0L) {
+        // The aim just settled on the target: start counting the mining
+        // time now, so the rotation delay is not part of the timeout.
+        this.targetStartMs = now;
       }
 
       this.aimPoint = crosshair.getLocation();
@@ -426,6 +519,8 @@ public class Nuker extends Module {
       this.target = null;
       this.aimPoint = null;
       this.targetState = null;
+      this.targetStartMs = 0L;
+      this.targetStallMs = 0L;
     }
 
     AimTarget next = this.findTarget(level, player);
@@ -440,6 +535,10 @@ public class Nuker extends Module {
     this.target = next.pos();
     this.targetState = level.getBlockState(next.pos());
     this.aimPoint = next.point();
+    // Do not start the timeout yet: it begins when the crosshair reaches
+    // the block and the destroy actually starts.
+    this.targetStartMs = 0L;
+    this.targetStallMs = 0L;
     this.aimAt(rotation, player, next.point());
   }
 
@@ -508,7 +607,56 @@ public class Nuker extends Module {
     this.target = null;
     this.aimPoint = null;
     this.targetState = null;
+    this.targetStartMs = 0L;
+    this.targetStallMs = 0L;
     this.urgentReaim = false;
+  }
+
+  /**
+   * Stops working on {@code pos} because it did not disappear in time, and briefly ignores the
+   * crosshair on it so the next target selection can pick another block. The position also goes on
+   * the recent list, so it is not chosen again immediately.
+   */
+  private void giveUpTarget(BlockPos pos, long now) {
+    this.rememberTarget(pos);
+    if (JuiceAddons.getRotationManager().isRotating()) {
+      JuiceAddons.getRotationManager().stop();
+    }
+
+    this.ignoredCrosshair = pos;
+    this.ignoreCrosshairUntilMs = now + CROSSHAIR_IGNORE_MS;
+    this.target = null;
+    this.aimPoint = null;
+    this.targetState = null;
+    this.targetStartMs = 0L;
+    this.targetStallMs = 0L;
+    this.urgentReaim = true;
+  }
+
+  /** Tells the player that a target was skipped, in the action bar and in chat. */
+  private void notifyTargetTimeout(BlockPos pos, long now) {
+    if (!this.targetTimeoutNotify.get()
+        || now - this.lastTimeoutNotifyMs < TIMEOUT_NOTIFY_COOLDOWN_MS) {
+      return;
+    }
+
+    LocalPlayer player = this.mc().player;
+    if (player == null) {
+      return;
+    }
+
+    this.lastTimeoutNotifyMs = now;
+    String coords = pos.getX() + ", " + pos.getY() + ", " + pos.getZ();
+    Component message =
+        Component.literal(
+                Prefix.PREFIX
+                    + Lang.tr(
+                        "msg.nuker.target_timeout",
+                        "[Nuker] Target ({}) timed out, mining the next block.",
+                        coords))
+            .withStyle(ChatFormatting.YELLOW);
+    player.sendOverlayMessage(message);
+    player.sendSystemMessage(message);
   }
 
   /**
@@ -673,7 +821,7 @@ public class Nuker extends Module {
   private AimTarget findTarget(ClientLevel level, LocalPlayer player) {
     Vec3 eye = player.getEyePosition();
     BlockPos center = BlockPos.containing(eye);
-    int radius = Mth.ceil(RANGE);
+    int radius = Mth.ceil(this.range.get());
 
     List<Candidate> candidates = new ArrayList<>();
     BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
@@ -735,7 +883,9 @@ public class Nuker extends Module {
     Vec3 center = Vec3.atCenterOf(pos);
     BlockHitResult centerHit = this.clip(level, player, eye, center);
 
-    if (centerHit.getType() == HitResult.Type.BLOCK && centerHit.getBlockPos().equals(pos)) {
+    if (centerHit.getType() == HitResult.Type.BLOCK
+        && centerHit.getBlockPos().equals(pos)
+        && this.inReach(player, eye, centerHit.getLocation())) {
       return this.randomPointOnVisibleFace(
           level, player, pos, eye, centerHit.getDirection(), centerHit.getLocation());
     }
@@ -783,8 +933,22 @@ public class Nuker extends Module {
   }
 
   private boolean isVisible(ClientLevel level, LocalPlayer player, BlockPos pos, Vec3 point) {
-    BlockHitResult hit = this.clip(level, player, player.getEyePosition(), point);
+    Vec3 eye = player.getEyePosition();
+    if (!this.inReach(player, eye, point)) {
+      return false;
+    }
+
+    BlockHitResult hit = this.clip(level, player, eye, point);
     return hit.getType() == HitResult.Type.BLOCK && hit.getBlockPos().equals(pos);
+  }
+
+  /**
+   * True when the crosshair can actually reach {@code point}. Vanilla filters its pick result by
+   * {@code blockInteractionRange}, so a point beyond that can never be under the crosshair even
+   * though an unrestricted ray trace would see it.
+   */
+  private boolean inReach(LocalPlayer player, Vec3 eye, Vec3 point) {
+    return point.closerThan(eye, player.blockInteractionRange());
   }
 
   private BlockHitResult clip(ClientLevel level, LocalPlayer player, Vec3 from, Vec3 to) {
