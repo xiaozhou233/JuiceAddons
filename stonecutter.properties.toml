@@ -2,7 +2,7 @@
 mod.id = "juiceaddons"
 mod.name = "JuiceAddons"
 mod.group = "cn.xiaozhou233.juiceaddons"
-mod.version = "1.2.3"
+mod.version = "1.2.4"
 
 deps.fabric_loader = "0.20.1"
 

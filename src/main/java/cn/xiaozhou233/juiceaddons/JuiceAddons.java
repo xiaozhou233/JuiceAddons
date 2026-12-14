@@ -20,7 +20,7 @@ import org.slf4j.LoggerFactory;
 
 public class JuiceAddons implements ClientModInitializer {
   public static final String MOD_ID = "juiceaddons";
-  public static final String MOD_VERSION = "1.2.3";
+  public static final String MOD_VERSION = "1.2.4";
   @Getter public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
   @Getter private static final RotationManager rotationManager = new RotationManager();
   @Setter private static Screen pendingScreen;
