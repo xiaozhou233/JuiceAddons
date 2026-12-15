@@ -6,6 +6,7 @@ import cn.xiaozhou233.juiceaddons.config.JuiceConfig;
 import cn.xiaozhou233.juiceaddons.module.ModuleManager;
 import cn.xiaozhou233.juiceaddons.module.modules.misc.IRC;
 import cn.xiaozhou233.juiceaddons.network.HttpClient;
+import cn.xiaozhou233.juiceaddons.network.WsClient;
 import cn.xiaozhou233.juiceaddons.util.RotationManager;
 import cn.xiaozhou233.juiceaddons.util.UpdateUtils;
 import lombok.Getter;
@@ -37,13 +38,16 @@ public class JuiceAddons implements ClientModInitializer {
     ModuleManager.init();
     AccountManager.init();
     UpdateUtils.checkUpdate();
+    WsClient.start();
     ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
+      WsClient.shutdown();
       IRC.shutdown();
       HttpClient.shutdown();
     });
 
     ClientTickEvents.END_CLIENT_TICK.register(client -> {
       ModuleManager.tick();
+      WsClient.tick();
       if (pendingScreen != null) {
         client.setScreenAndShow(pendingScreen);
         pendingScreen = null;
