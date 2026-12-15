@@ -12,7 +12,10 @@ public enum PathStatus {
   SEARCHING,
   /** A complete path to a loaded target is available. */
   READY,
-  /** A known part plus an estimated segment through unloaded chunks. */
+  /**
+   * A known part ending at the loaded-chunk frontier or at the closest reachable node when the
+   * target cannot be reached; the estimate may be clipped.
+   */
   PARTIAL,
   /** No route was found within the loaded area. */
   NO_PATH,

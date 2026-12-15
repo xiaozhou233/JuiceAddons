@@ -123,12 +123,24 @@ public final class BlockPathGraph implements PathGraph {
     return contains(BlockPos.of(node));
   }
 
+  /**
+   * True when the client chunk actually exists.
+   *
+   * <p>{@link ClientLevel#hasChunk(int, int)} returns a constant {@code true} on 26.x, and reading
+   * blocks from a missing chunk yields the client's empty chunk (all air). Treating that as known
+   * makes the search mistake unloaded terrain for an impassable void, so the real check must go
+   * through the chunk source.
+   */
+  public static boolean isChunkLoaded(ClientLevel level, int chunkX, int chunkZ) {
+    return level != null && level.getChunkSource().hasChunk(chunkX, chunkZ);
+  }
+
   /** True when the block column is inside a loaded client chunk. */
   public boolean isKnown(BlockPos pos) {
     if (pos.getY() < this.level.getMinY() || pos.getY() + 1 >= this.level.getMaxY()) {
       return false;
     }
-    return this.level.hasChunk(pos.getX() >> 4, pos.getZ() >> 4);
+    return isChunkLoaded(this.level, pos.getX() >> 4, pos.getZ() >> 4);
   }
 
   public boolean isStandable(BlockPos pos) {

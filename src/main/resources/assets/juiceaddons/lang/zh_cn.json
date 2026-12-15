@@ -167,7 +167,7 @@
   "msg.nuker.enabled": "[范围挖掘] 已启用",
   "msg.nuker.target_timeout": "[范围挖掘] 目标 ({}) 超时，挖掘下一个方块。",
   "msg.nuker.world_change": "[范围挖掘] 世界切换，已自动禁用范围挖掘。",
-  "msg.path.estimated": "[Path] 路线经过未加载区块，正在显示估计路段。",
+  "msg.path.estimated": "[Path] 未找到完整路径，正在显示最近可达路段。",
   "msg.path.invalid_coord": "[Path] 坐标格式不正确。",
   "msg.path.no_path": "[Path] 未找到路径。",
   "msg.path.no_world": "[Path] 当前不在世界中。",

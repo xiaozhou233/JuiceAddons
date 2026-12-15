@@ -186,7 +186,7 @@ public record PathResult(
 | `goal()` | 实际搜索目标：解析后的可站立目标，或前沿点 |
 | `frontier()` | 未加载区块时的前沿点；否则 `null` |
 | `waypoints()` | 已知可走路径，`Vec3` 为实际脚部位置 |
-| `unknownSegment()` | 两点虚线估计段；没有时为空列表 |
+| `unknownSegment()` | 两点虚线估计段（受 `maxUnknownDistance` 截断）；没有时为空列表 |
 | `cost()` | 到 `goal()` 的当前代价；无路径时为 `Infinity` |
 | `hasPath()` | 是否至少有一段已知路径 |
 | `isComplete()` | 是否完整到达已加载目标（`READY`） |
@@ -209,7 +209,7 @@ public record PathResult(
 | `IDLE` | 没有目标、没有世界，或请求尚未 tick |
 | `SEARCHING` | 搜索进行中；继续 tick |
 | `READY` | 已有完整路径，目标在已加载区块内 |
-| `PARTIAL` | 已知路径到前沿点 + 未加载区块虚线估计 |
+| `PARTIAL` | 已知路径到前沿点或最近可达点 + 到目标的虚线估计 |
 | `NO_PATH` | 已加载/有界范围内没有可走路线 |
 | `NO_TARGET` | 目标区块已加载，但附近没有可站立节点 |
 | `OUTSIDE` | 目标在已知区域之外，或找不到前沿点，或关闭了未加载估计 |
@@ -236,7 +236,7 @@ public record PathResult(
 | `clearanceRadius` | 2 | 1–4 | 期望离墙距离 |
 | `clearanceWeight` | 0.5 | 0–1 | 贴墙/狭窄通道的额外成本权重 |
 | `estimateThroughUnknown` | true | — | 是否允许未加载区块的前沿 + 虚线估计 |
-| `maxUnknownDistance` | 96 | 0–256 | 虚线估计段的最大 3D 距离 |
+| `maxUnknownDistance` | 96 | 0–256 | 虚线估计段的最大 3D 长度；超过时截断，0 表示不画虚线 |
 | `jumpHeight` | 0（自动） | 0–8 | 手动的最大可攀爬高度；0 表示按原版 / Jump Boost 自动计算 |
 
 这些默认值与 DEBUG `PathFinding` 模块的默认设置一致，但 API 与模块是独立的：修改模块 GUI 不会自动影响已经创建的 API 请求。
@@ -433,13 +433,15 @@ cost  = base + 1.2 * |实际高度差|
 
 **D* Lite 只搜索已加载区块。** 未加载位置不会调用 `getBlockState`，避免把未加载区域误判为空气。
 
+> 26.x 的 `ClientLevel.hasChunk(...)` 被重写为恒返回 `true`，不能用来判断客户端区块是否已加载；缺失区块会被读成全空气的 `emptyChunk`，把未知区域变成不可通行的“虚空墙”。寻路统一使用 `BlockPathGraph.isChunkLoaded(...)`，内部走 `level.getChunkSource().hasChunk(...)`（`getChunk(..., FULL, false) != null`），在单机与服务器上都反映客户端真实已加载的区块。
+
 ### 7.2 PARTIAL
 
 当目标或“玩家 → 目标”直线经过未加载区块时：
 
 1. 沿射线找到最后一个已加载的可站立前沿点 `F`；
 2. D* Lite 计算到 `F` 的已知路径；
-3. `F → 目标` 作为两点虚线估计段返回；
+3. `F → 目标` 作为两点虚线估计段返回（长度受 `maxUnknownDistance` 截断，0 时不画）；
 4. 状态为 `PARTIAL`，`frontier = F`，`goal = F`。
 
 API 返回值：
@@ -456,17 +458,28 @@ API 返回值：
 全局 `PathEvents` 统一监听：
 
 - `CHUNK_UNLOAD`：只清理该区块的节点/道路缓存。只有当卸载的区块确实影响当前目标、前沿或剩余路径时，才在 250 ms 防抖后重置搜索；玩家身后区块卸载不会打断路径。
-- `CHUNK_LOAD`：如果当前状态是 `NO_PATH`，安排重试。
+- `CHUNK_LOAD`：如果当前状态是 `NO_PATH`，安排重试；如果正处于前沿模式或 best-effort 局部路径，强制重新探测/重算，使已加载区域扩大后路径自动延长，不需要重新设置目标。
 - `AFTER_CLIENT_LEVEL_CHANGE`：清空目标、缓存和搜索状态。
 
 每个 `PathPlanner`/`PathRequest` 使用自己的已读事件版本，不重复注册监听器。
 
 ### 7.4 前沿刷新
 
-- 前沿点是**稳定目标**：只有当前沿点不可站立、落在玩家身后，或玩家接近到约 8 格时才重新探测，避免每 10 tick 换目标导致反复重启 D* Lite。
-- 目标区块加载后，`PARTIAL` 会自动转成 `READY`。
-- `maxUnknownDistance` 限制虚线估计段长度；超过则返回 `OUTSIDE`。
+- 前沿点是**稳定目标**：只有当前沿点不可站立、落在玩家身后、玩家接近到约 8 格，或前方有新区块加载（需要重新探测边界）时才重新探测，避免每 10 tick 换目标导致反复重启 D* Lite。
+- 目标区块加载后，`PARTIAL` 会自动转成 `READY`；已有的已知路径会保留到新路径重新提取完成。
+- `maxUnknownDistance` 限制虚线估计段长度；超过时只截断虚线，仍返回 `PARTIAL` 的已知路径，不再直接 `OUTSIDE`（`estimateThroughUnknown = false` 时仍返回 `OUTSIDE`）。
 - 目标/前沿变化需要重建搜索时，旧的已知路径会暂时保留，`PathWalker` 可以继续沿旧路径前进，直到新路径就绪。
+
+### 7.5 不可达目标的兜底（best-effort）
+
+D* Lite 从目标反向搜索；如果目标在另一个已加载区块连通块里（被水、断崖、1 格空隙、跑酷点隔开），它只能返回 `NO_PATH`。为了不直接丢空，规划器会再跑一个**有界前向 A\***（参考 Baritone 的 `bestSoFar`）：
+
+1. 从玩家当前节点朝目标方向扩展，只走已加载、可站立的节点；
+2. 记录启发式上离目标最近的可达节点；
+3. 返回从玩家到该节点的已知路径，并把剩下的部分作为虚线估计；
+4. 状态为 `PARTIAL`，`frontier` / `goal` 为该可达终点。
+
+只有前进距离不足 8 格时才真正返回 `NO_PATH`。缓存的 best-effort 路径会在玩家移动约 8 格或每 250 ms 时重算；区块加载后会标记重算（250 ms 节流），失败的计算 1 秒后才重试。该兜底受 `estimateThroughUnknown` 开关控制。
 
 ---
 
@@ -690,7 +703,7 @@ API 请求本身是静默的，不会发送这些聊天消息；消息只属于 
 
 ### `PARTIAL` 是什么？
 
-已加载区块内有一段已知路径，剩余部分用虚线估计。虚线不是可走路径。
+已加载区块内有一段已知路径，剩余部分用虚线估计（目标在未加载区，或目标不可达时走到最近可达点）。虚线不是可走路径；`unknownSegment()` 为空表示没有画估计段（`maxUnknownDistance = 0`）。
 
 ### 为什么长途行走会走走停停？
 

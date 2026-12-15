@@ -167,7 +167,7 @@
   "msg.nuker.enabled": "[Nuker] Enabled.",
   "msg.nuker.target_timeout": "[Nuker] Target ({}) timed out, mining the next block.",
   "msg.nuker.world_change": "[Nuker] World Change! Disabled Nuker.",
-  "msg.path.estimated": "[Path] Route crosses unloaded chunks; showing an estimated segment.",
+  "msg.path.estimated": "[Path] No complete path found; showing the closest reachable segment.",
   "msg.path.invalid_coord": "[Path] Invalid coordinate.",
   "msg.path.no_path": "[Path] No path found.",
   "msg.path.no_world": "[Path] Not in a world.",

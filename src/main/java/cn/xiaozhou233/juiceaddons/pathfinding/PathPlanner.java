@@ -1,5 +1,6 @@
 package cn.xiaozhou233.juiceaddons.pathfinding;
 
+import cn.xiaozhou233.juiceaddons.JuiceAddons;
 import cn.xiaozhou233.juiceaddons.util.Lang;
 import cn.xiaozhou233.juiceaddons.util.Prefix;
 import java.util.ArrayList;
@@ -23,6 +24,10 @@ import net.minecraft.world.phys.Vec3;
  * area, the known part of the route is computed up to a standable frontier node and the remaining
  * segment is rendered as an estimated dashed line. As chunks load, the frontier moves and the
  * estimated segment shrinks.
+ *
+ * <p>If the target is loaded but unreachable (a separate terrain component, water, a parkour-only
+ * spot), a bounded forward A* returns the reachable path closest to the target instead of
+ * discarding everything, mirroring Baritone's best-so-far behaviour.
  */
 @Environment(EnvType.CLIENT)
 public final class PathPlanner {
@@ -43,8 +48,8 @@ public final class PathPlanner {
 
   private static final int FRONTIER_BACK_STEPS = 8;
   private static final int[] FRONTIER_LATERAL = {0, 2, -2, 4, -4, 8, -8};
-  private static final int[] FRONTIER_SIGNS = {1, -1};
   private static final int FRONTIER_Y_RANGE = 4;
+  private static final int FRONTIER_SPAN_MARGIN = 32;
   private static final int FRONTIER_REFRESH_TICKS = 5;
   private static final double FRONTIER_REFRESH_DISTANCE = 8.0D;
 
@@ -52,6 +57,9 @@ public final class PathPlanner {
   private static final int MAX_RENDERED_NODES = 512;
   private static final double PATH_Y_OFFSET = 0.08D;
   private static final double TELEPORT_DISTANCE_SQR = 32.0D * 32.0D;
+  private static final double BEST_EFFORT_REFRESH_DISTANCE = 8.0D;
+  private static final long BEST_EFFORT_REFRESH_NANOS = 250_000_000L;
+  private static final long BEST_EFFORT_RETRY_NANOS = 1_000_000_000L;
 
   private static PathPlanner instance;
 
@@ -70,7 +78,13 @@ public final class PathPlanner {
   private long searchStart = Long.MIN_VALUE;
   private boolean frontierMode;
   private int frontierRefreshCounter;
+  private boolean frontierDirty;
   private List<Long> lastRawPath = List.of();
+  private List<Long> bestEffortPath = List.of();
+  private long bestEffortAnchor = Long.MIN_VALUE;
+  private long bestEffortGoal = Long.MIN_VALUE;
+  private long bestEffortComputedAt;
+  private boolean bestEffortStale;
 
   private PathStatus status = PathStatus.IDLE;
   private boolean chunkDirty;
@@ -153,9 +167,9 @@ public final class PathPlanner {
   }
 
   public boolean isTargetLoaded() {
-    return this.level != null
-        && this.target != null
-        && this.level.hasChunk(this.target.getX() >> 4, this.target.getZ() >> 4);
+    return this.target != null
+        && BlockPathGraph.isChunkLoaded(
+            this.level, this.target.getX() >> 4, this.target.getZ() >> 4);
   }
 
   public PathStatus getStatus() {
@@ -321,6 +335,19 @@ public final class PathPlanner {
     if (loadEpoch != this.seenLoadEpoch) {
       this.seenLoadEpoch = loadEpoch;
 
+      // Chunks that were unknown when the frontier was probed may have
+      // loaded since. Re-probe the boundary so a PARTIAL route extends
+      // instead of waiting for the player to walk up to the old frontier.
+      if (this.frontierMode) {
+        this.frontierDirty = true;
+      }
+
+      // A best-effort partial path may become complete once the missing
+      // chunks arrive; recompute it (throttled) without dropping the path.
+      if (this.bestEffortComputedAt != 0L) {
+        this.bestEffortStale = true;
+      }
+
       if (this.status == PathStatus.NO_PATH) {
         this.chunkDirty = true;
         this.chunkDirtyAt = PathEvents.lastChunkEventAt();
@@ -361,6 +388,7 @@ public final class PathPlanner {
       this.searchGoal = Long.MIN_VALUE;
       this.searchStart = Long.MIN_VALUE;
       this.lastRawPath = List.of();
+      this.clearBestEffort();
       this.clearRenderPath();
       this.setStatus(PathStatus.NO_PATH);
       return;
@@ -400,6 +428,7 @@ public final class PathPlanner {
 
       this.frontierMode = false;
       this.lastFrontier = null;
+      this.frontierDirty = false;
       goal = resolved;
     } else {
       if (!this.settings.estimateThroughUnknown()) {
@@ -424,14 +453,6 @@ public final class PathPlanner {
       }
 
       goal = this.lastFrontier;
-
-      double unknownDistance =
-          Vec3.atBottomCenterOf(goal).distanceTo(Vec3.atBottomCenterOf(this.target));
-      if (unknownDistance > this.settings.maxUnknownDistance()) {
-        this.setStatus(PathStatus.OUTSIDE);
-        this.clearRenderPath();
-        return;
-      }
     }
 
     this.ensureSearch(start, goal);
@@ -452,6 +473,9 @@ public final class PathPlanner {
 
         List<Long> rawPath = this.search.extractPath();
         if (rawPath.isEmpty()) {
+          if (this.status != PathStatus.NO_PATH) {
+            this.logNoPath(player, start, goal, targetLoaded, needsFrontier, probe);
+          }
           this.setStatus(PathStatus.NO_PATH);
           this.clearRenderPath();
           return;
@@ -470,20 +494,153 @@ public final class PathPlanner {
       }
 
       if (this.frontierMode) {
+        this.clearBestEffort();
         this.setUnknownSegment(goal, this.target);
+        if (this.status != PathStatus.PARTIAL) {
+          this.logPartial(player, start, goal);
+        }
         this.setStatus(PathStatus.PARTIAL);
       } else {
+        this.clearBestEffort();
         this.unknownSegment.clear();
         this.setStatus(PathStatus.READY);
       }
     } else if (result == DStarLite.Status.NO_PATH) {
       if (!this.tryExpandBounds(start, goal)) {
+        if (this.tryBestEffort(start, goal, player)) {
+          return;
+        }
+        if (this.status != PathStatus.NO_PATH) {
+          this.logNoPath(player, start, goal, targetLoaded, needsFrontier, probe);
+        }
         this.setStatus(PathStatus.NO_PATH);
         this.clearRenderPath();
       }
     } else {
       this.setStatus(PathStatus.SEARCHING);
     }
+  }
+
+  /**
+   * Baritone-style fallback: when no complete route exists, walk as far toward the target as the
+   * loaded graph allows instead of reporting nothing. The result is exposed as a {@link
+   * PathStatus#PARTIAL} path ending at the closest reachable node.
+   */
+  private boolean tryBestEffort(BlockPos start, BlockPos goal, LocalPlayer player) {
+    if (!this.settings.estimateThroughUnknown()) {
+      return false;
+    }
+
+    long startNode = start.asLong();
+    long goalNode = goal.asLong();
+    long now = System.nanoTime();
+    long elapsed = now - this.bestEffortComputedAt;
+    boolean sameGoal = this.bestEffortGoal == goalNode;
+    boolean sameStart = this.bestEffortAnchor == startNode;
+    boolean staleDue = this.bestEffortStale && elapsed >= BEST_EFFORT_REFRESH_NANOS;
+    boolean moved =
+        !sameStart
+            && BlockPos.of(this.bestEffortAnchor).distSqr(start)
+                > BEST_EFFORT_REFRESH_DISTANCE * BEST_EFFORT_REFRESH_DISTANCE;
+
+    if (!this.bestEffortPath.isEmpty() && sameGoal && !staleDue) {
+      if (!(moved && elapsed >= BEST_EFFORT_REFRESH_NANOS)) {
+        this.applyBestEffort(player);
+        return true;
+      }
+    }
+
+    // Negative cache: do not run A* every tick for a target that made no progress.
+    if (this.bestEffortPath.isEmpty()
+        && sameGoal
+        && sameStart
+        && !staleDue
+        && elapsed < BEST_EFFORT_RETRY_NANOS) {
+      return false;
+    }
+
+    List<Long> path =
+        BestEffortSearch.find(
+            this.graph, startNode, this.target.asLong(), now + SEARCH_BUDGET_NANOS);
+    this.bestEffortAnchor = startNode;
+    this.bestEffortGoal = goalNode;
+    this.bestEffortComputedAt = now;
+    this.bestEffortStale = false;
+
+    if (path.isEmpty()) {
+      this.bestEffortPath = List.of();
+      return false;
+    }
+
+    this.bestEffortPath = List.copyOf(path);
+    this.applyBestEffort(player);
+    return true;
+  }
+
+  private void applyBestEffort(LocalPlayer player) {
+    if (this.bestEffortPath.isEmpty()) {
+      return;
+    }
+
+    List<Long> path = this.bestEffortPath;
+    if (!path.equals(this.lastRawPath)) {
+      this.lastRawPath = List.copyOf(path);
+      this.setWaypoints(
+          this.settings.thetaSmoothing()
+              ? ThetaSmoother.smooth(path, this.graph, 128)
+              : path);
+    }
+
+    BlockPos endpoint = BlockPos.of(path.get(path.size() - 1));
+    this.currentGoal = endpoint;
+
+    if (endpoint.equals(this.target)) {
+      this.unknownSegment.clear();
+      this.frontierMode = false;
+      this.lastFrontier = null;
+      this.setStatus(PathStatus.READY);
+      return;
+    }
+
+    this.lastFrontier = endpoint;
+    this.frontierMode = true;
+    this.setUnknownSegment(endpoint, this.target);
+
+    if (this.status != PathStatus.PARTIAL) {
+      this.logPartial(player, BlockPos.of(path.get(0)), endpoint);
+    }
+    this.setStatus(PathStatus.PARTIAL);
+  }
+
+  private void logPartial(LocalPlayer player, BlockPos start, BlockPos goal) {
+    JuiceAddons.LOGGER.info(
+        "[Path] partial: player={} start={} target={} frontier={} distance={}",
+        player.position(),
+        start,
+        this.target,
+        goal,
+        Vec3.atBottomCenterOf(goal).distanceTo(Vec3.atBottomCenterOf(this.target)));
+  }
+
+  private void logNoPath(
+      LocalPlayer player,
+      BlockPos start,
+      BlockPos goal,
+      boolean targetLoaded,
+      boolean needsFrontier,
+      FrontierProbe probe) {
+    JuiceAddons.LOGGER.info(
+        "[Path] no path: player={} start={} target={} goal={} targetLoaded={} needsFrontier={}"
+            + " probeUnknown={} frontier={} boost={}",
+        player.position(),
+        start,
+        this.target,
+        goal,
+        targetLoaded,
+        needsFrontier,
+        probe.foundUnknown(),
+        this.lastFrontier,
+        this.boundsBoost);
   }
 
   private void ensureSearch(BlockPos start, BlockPos goal) {
@@ -537,6 +694,7 @@ public final class PathPlanner {
       this.expandedNodes.clear();
     } else {
       this.lastRawPath = List.of();
+      this.clearBestEffort();
       this.clearRenderPath();
     }
 
@@ -584,6 +742,7 @@ public final class PathPlanner {
     this.lastFrontier = null;
     this.frontierMode = false;
     this.frontierRefreshCounter = 0;
+    this.frontierDirty = false;
     this.chunkDirty = false;
     this.boundsBoost = 0;
     this.startScanFailed = false;
@@ -592,6 +751,7 @@ public final class PathPlanner {
     this.unknownSegment.clear();
     this.expandedNodes.clear();
     this.lastRawPath = List.of();
+    this.clearBestEffort();
     this.lastSearchRevision = Long.MIN_VALUE;
     this.lastExpandedRevision = Long.MIN_VALUE;
     this.currentGoal = null;
@@ -609,10 +769,12 @@ public final class PathPlanner {
     this.lastFrontier = null;
     this.frontierMode = false;
     this.frontierRefreshCounter = 0;
+    this.frontierDirty = false;
     this.waypoints.clear();
     this.unknownSegment.clear();
     this.expandedNodes.clear();
     this.lastRawPath = List.of();
+    this.clearBestEffort();
     this.lastSearchRevision = Long.MIN_VALUE;
     this.lastExpandedRevision = Long.MIN_VALUE;
     this.status = PathStatus.IDLE;
@@ -622,12 +784,25 @@ public final class PathPlanner {
     this.lastNoPathMessageAt = 0L;
   }
 
+  private void clearBestEffort() {
+    this.bestEffortPath = List.of();
+    this.bestEffortAnchor = Long.MIN_VALUE;
+    this.bestEffortGoal = Long.MIN_VALUE;
+    this.bestEffortComputedAt = 0L;
+    this.bestEffortStale = false;
+  }
+
   /**
    * The frontier is a stable goal, not a value that should advance every few ticks. Moving it too
    * often restarts D* Lite and makes a long walker stop-and-go; only advance it when it becomes
    * invalid or the player gets close enough that the next frontier is actually useful.
    */
   private boolean shouldRefreshFrontier(LocalPlayer player) {
+    if (this.frontierDirty) {
+      this.frontierDirty = false;
+      return true;
+    }
+
     if (this.lastFrontier == null || !this.graph.isStandable(this.lastFrontier)) {
       this.frontierRefreshCounter = 0;
       return true;
@@ -794,25 +969,92 @@ public final class PathPlanner {
     double directionZ = dz / length;
     double perpendicularX = -directionZ;
     double perpendicularZ = directionX;
-    int baseY = Mth.floor(probe.y());
+
+    // Prefer the player's feet and the interpolated ray height before
+    // scanning the whole column. The ray height alone fails whenever the
+    // target is far above/below the walkable surface at the boundary (for
+    // example a target on a mountain while the player is on the plain).
+    int playerY = Mth.floor(from.y);
+    int probeY = Mth.floor(probe.y());
+    int minY = this.level.getMinY();
+    int maxY = this.level.getMaxY() - 2;
+
+    BlockPos candidate =
+        findFrontierAtHeight(
+            probe,
+            directionX,
+            directionZ,
+            perpendicularX,
+            perpendicularZ,
+            playerY,
+            FRONTIER_Y_RANGE);
+    if (candidate == null) {
+      candidate =
+          findFrontierAtHeight(
+              probe,
+              directionX,
+              directionZ,
+              perpendicularX,
+              perpendicularZ,
+              probeY,
+              FRONTIER_Y_RANGE);
+    }
+    if (candidate == null) {
+      int lowest = Math.max(minY, Math.min(playerY, probeY) - FRONTIER_SPAN_MARGIN);
+      int highest = Math.min(maxY, Math.max(playerY, probeY) + FRONTIER_SPAN_MARGIN);
+      candidate =
+          findFrontierAtHeight(
+              probe,
+              directionX,
+              directionZ,
+              perpendicularX,
+              perpendicularZ,
+              playerY,
+              Math.max(playerY - lowest, highest - playerY));
+    }
+
+    return candidate;
+  }
+
+  private BlockPos findFrontierAtHeight(
+      FrontierProbe probe,
+      double directionX,
+      double directionZ,
+      double perpendicularX,
+      double perpendicularZ,
+      int baseY,
+      int range) {
+    int minY = this.level.getMinY();
+    int maxY = this.level.getMaxY() - 2;
+    int lowest = Math.max(minY, baseY - range);
+    int highest = Math.min(maxY, baseY + range);
 
     for (int back = 0; back <= FRONTIER_BACK_STEPS; back++) {
       for (int lateral : FRONTIER_LATERAL) {
         int blockX = Mth.floor(probe.x() - directionX * back + perpendicularX * lateral);
         int blockZ = Mth.floor(probe.z() - directionZ * back + perpendicularZ * lateral);
 
-        for (int offset = 0; offset <= FRONTIER_Y_RANGE; offset++) {
-          for (int sign : FRONTIER_SIGNS) {
-            if (offset == 0 && sign < 0) {
-              continue;
-            }
-
-            BlockPos candidate = new BlockPos(blockX, baseY + sign * offset, blockZ);
-            if (this.graph.isStandable(candidate)) {
-              return candidate;
-            }
-          }
+        BlockPos candidate = standableInSpan(blockX, blockZ, lowest, highest, baseY);
+        if (candidate != null) {
+          return candidate;
         }
+      }
+    }
+
+    return null;
+  }
+
+  /** Closest standable node in the column, expanding up and down from {@code nearY}. */
+  private BlockPos standableInSpan(int x, int z, int lowest, int highest, int nearY) {
+    for (int offset = 0; offset <= Math.max(nearY - lowest, highest - nearY); offset++) {
+      int below = nearY - offset;
+      if (below >= lowest && this.graph.isStandable(new BlockPos(x, below, z))) {
+        return new BlockPos(x, below, z);
+      }
+
+      int above = nearY + offset;
+      if (offset != 0 && above <= highest && this.graph.isStandable(new BlockPos(x, above, z))) {
+        return new BlockPos(x, above, z);
       }
     }
 
@@ -824,7 +1066,7 @@ public final class PathPlanner {
   // ------------------------------------------------------------------
 
   private boolean isChunkLoaded(int blockX, int blockZ) {
-    return this.level != null && this.level.hasChunk(blockX >> 4, blockZ >> 4);
+    return BlockPathGraph.isChunkLoaded(this.level, blockX >> 4, blockZ >> 4);
   }
 
   /**
@@ -894,10 +1136,30 @@ public final class PathPlanner {
     return false;
   }
 
+  /**
+   * Builds the dashed estimate from the frontier toward the target. The segment is capped at {@link
+   * PathSettings#maxUnknownDistance()} so an estimate across a very large unknown area is still a
+   * usable hint; a value of {@code 0} suppresses the dashed segment entirely.
+   */
   private void setUnknownSegment(BlockPos from, BlockPos to) {
     this.unknownSegment.clear();
-    this.unknownSegment.add(feetCenter(from).add(0.0D, PATH_Y_OFFSET, 0.0D));
-    this.unknownSegment.add(feetCenter(to).add(0.0D, PATH_Y_OFFSET, 0.0D));
+
+    Vec3 start = feetCenter(from).add(0.0D, PATH_Y_OFFSET, 0.0D);
+    Vec3 end = feetCenter(to).add(0.0D, PATH_Y_OFFSET, 0.0D);
+    double max = this.settings.maxUnknownDistance();
+
+    if (max <= 0.0D) {
+      return;
+    }
+
+    Vec3 delta = end.subtract(start);
+    double length = delta.length();
+    if (length > max) {
+      end = start.add(delta.scale(max / length));
+    }
+
+    this.unknownSegment.add(start);
+    this.unknownSegment.add(end);
   }
 
   private Vec3 feetCenter(BlockPos pos) {

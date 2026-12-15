@@ -127,7 +127,7 @@ public class PathFinding extends Module {
           NumberSetting.integer(
               "maxUnknownDistance",
               "Max Unknown Distance",
-              "Maximum length of the estimated segment through unloaded chunks.",
+              "Maximum length of the estimated segment through unloaded chunks; longer estimates are clipped.",
               "Search",
               96,
               0,

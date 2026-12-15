@@ -11,7 +11,8 @@ import net.minecraft.world.phys.Vec3;
  *
  * <p>{@link #waypoints()} contains the actual feet positions (Y includes slab/stairs offsets and is
  * safe to use directly for rendering or following). {@link #unknownSegment()} contains two points
- * when the route crosses unloaded chunks; the segment is an estimate, not a validated path.
+ * when the route crosses unloaded chunks; the segment is an estimate, not a validated path, and is
+ * clipped to {@link PathSettings#maxUnknownDistance()}.
  *
  * @param status current search status
  * @param target the raw target passed to the request
