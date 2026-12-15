@@ -307,14 +307,26 @@ public class AutoWalk extends Module {
       return;
     }
 
-    Vec3 aimPoint = aim.add(0.0D, 0.8D, 0.0D);
+    Vec3 aimPoint = aim.add(0.0D, 1.5D, 0.0D);
+    Vec3 eye = player.getEyePosition();
+    double aimDx = aimPoint.x - eye.x;
+    double aimDz = aimPoint.z - eye.z;
+
+    if (aimDx * aimDx + aimDz * aimDz < 0.25D) {
+      // The look-ahead is almost straight above/below us (a vertical path or
+      // we are standing on the aim point). Deriving yaw here only produces a
+      // spinning camera, so wait instead of aiming.
+      this.pauseWalking();
+      return;
+    }
+
     this.smoothedAim =
         this.filterAim(
             this.smoothedAim,
             aimPoint,
             this.smoothRotation.get() ? AIM_EXTRA_FILTER : AIM_NORMAL_FILTER);
 
-    float[] rotation = RotationUtils.getRotation(player.getEyePosition(), this.smoothedAim);
+    float[] rotation = RotationUtils.getRotation(eye, this.smoothedAim);
     float desiredYaw = rotation[0];
     float desiredPitch = rotation[1];
     float aimError = Math.abs(Mth.wrapDegrees(desiredYaw - player.getYRot()));
@@ -545,8 +557,9 @@ public class AutoWalk extends Module {
       Vec3 point = new Vec3(from.x + dx * t, from.y + (to.y - from.y) * t, from.z + dz * t);
 
       double offsetX = point.x - playerPos.x;
+      double offsetY = point.y - playerPos.y;
       double offsetZ = point.z - playerPos.z;
-      double distance = offsetX * offsetX + offsetZ * offsetZ;
+      double distance = offsetX * offsetX + offsetY * offsetY + offsetZ * offsetZ;
 
       if (distance < bestDistance) {
         bestDistance = distance;
@@ -560,7 +573,7 @@ public class AutoWalk extends Module {
 
     for (int index = bestSegment + 1; index < waypoints.size(); index++) {
       Vec3 next = waypoints.get(index);
-      double segment = previous.distanceTo(next);
+      double segment = horizontalDistance(previous, next);
 
       if (segment <= 1.0E-6D) {
         previous = next;
@@ -576,6 +589,12 @@ public class AutoWalk extends Module {
     }
 
     return previous;
+  }
+
+  private static double horizontalDistance(Vec3 from, Vec3 to) {
+    double dx = to.x - from.x;
+    double dz = to.z - from.z;
+    return Math.sqrt(dx * dx + dz * dz);
   }
 
   private Vec3 filterAim(Vec3 current, Vec3 desired, float factor) {
