@@ -355,7 +355,7 @@
   "setting.autowalk.lookAhead.name": "前视距离",
   "setting.autowalk.rotationSpeed.desc": "RotationManager 速度倍率。",
   "setting.autowalk.rotationSpeed.name": "旋转速度",
-  "setting.autowalk.smoothRotation.desc": "过滤瞄准目标，减少视角抖动。",
+  "setting.autowalk.smoothRotation.desc": "对瞄准点做更强的低通滤波，减少视角抖动，但转向稍慢。",
   "setting.autowalk.smoothRotation.name": "视角平滑",
   "setting.autowalk.sprint.desc": "路径笔直且对齐时冲刺。",
   "setting.autowalk.sprint.name": "冲刺",

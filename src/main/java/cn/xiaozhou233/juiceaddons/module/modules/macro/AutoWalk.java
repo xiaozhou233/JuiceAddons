@@ -42,12 +42,13 @@ public class AutoWalk extends Module {
   private static final long NO_PATH_MESSAGE_COOLDOWN_MS = 5_000L;
   private static final double PROGRESS_EPSILON_SQR = 0.01D;
   private static final int MAX_STUCK_ATTEMPTS = 3;
-  private static final float AIM_DEADZONE_DEGREES = 4.0F;
+  private static final float AIM_DEADZONE_DEGREES = 3.0F;
   private static final float AIM_RETARGET_DEGREES = 12.0F;
-  private static final float AIM_NORMAL_SMOOTHING = 0.6F;
-  private static final float AIM_EXTRA_SMOOTHING = 0.3F;
-  private static final float AIM_SHARP_TURN_DEGREES = 45.0F;
-  private static final float AIM_PITCH_SMOOTHING = 0.35F;
+  private static final float AIM_LARGE_ERROR_DEGREES = 25.0F;
+  private static final long AIM_INTERVAL_MS = 100L;
+  private static final float AIM_NORMAL_FILTER = 0.32F;
+  private static final float AIM_EXTRA_FILTER = 0.18F;
+  private static final double AIM_SNAP_DISTANCE_SQR = 36.0D;
   private static final float SPRINT_START_DEGREES = 7.0F;
   private static final float SPRINT_STOP_DEGREES = 13.0F;
 
@@ -69,9 +70,8 @@ public class AutoWalk extends Module {
   private boolean previousSprint;
   private boolean rotationOwned;
   private boolean sprintActive;
-  private boolean hasSmoothedAim;
-  private float smoothedYaw;
-  private float smoothedPitch;
+  private Vec3 smoothedAim;
+  private long lastAimAt;
 
   private int jumpTicks;
   private int stuckAttempts;
@@ -123,7 +123,7 @@ public class AutoWalk extends Module {
               "Aim Smoothing",
               "Filter the aim target to reduce camera jitter.",
               "Movement",
-              false));
+              true));
 
   private final NumberSetting yawTolerance =
       addSetting(
@@ -301,46 +301,37 @@ public class AutoWalk extends Module {
       return;
     }
 
-    Vec3 aim = this.computeLookAhead(result.waypoints());
+    Vec3 aim = this.computeLookAhead(player, result.waypoints());
     if (aim == null) {
       this.pauseWalking();
       return;
     }
 
     Vec3 aimPoint = aim.add(0.0D, 0.8D, 0.0D);
-    float[] rotation = RotationUtils.getRotation(player.getEyePosition(), aimPoint);
+    this.smoothedAim =
+        this.filterAim(
+            this.smoothedAim,
+            aimPoint,
+            this.smoothRotation.get() ? AIM_EXTRA_FILTER : AIM_NORMAL_FILTER);
+
+    float[] rotation = RotationUtils.getRotation(player.getEyePosition(), this.smoothedAim);
     float desiredYaw = rotation[0];
     float desiredPitch = rotation[1];
+    float aimError = Math.abs(Mth.wrapDegrees(desiredYaw - player.getYRot()));
 
-    if (!this.hasSmoothedAim) {
-      this.smoothedYaw = desiredYaw;
-      this.smoothedPitch = desiredPitch;
-      this.hasSmoothedAim = true;
-    } else {
-      float yawDelta = Mth.wrapDegrees(desiredYaw - this.smoothedYaw);
-
-      if (Math.abs(yawDelta) >= AIM_SHARP_TURN_DEGREES) {
-        this.smoothedYaw = desiredYaw;
-      } else {
-        float smoothing = this.smoothRotation.get() ? AIM_EXTRA_SMOOTHING : AIM_NORMAL_SMOOTHING;
-        this.smoothedYaw = Mth.wrapDegrees(this.smoothedYaw + yawDelta * smoothing);
-      }
-
-      this.smoothedPitch += (desiredPitch - this.smoothedPitch) * AIM_PITCH_SMOOTHING;
-    }
-
-    float targetYaw = this.smoothedYaw;
-    float targetPitch = this.smoothedPitch;
-    float aimError = Math.abs(Mth.wrapDegrees(targetYaw - player.getYRot()));
+    boolean largeError = aimError > AIM_LARGE_ERROR_DEGREES;
+    boolean due = largeError || now - this.lastAimAt >= AIM_INTERVAL_MS;
 
     if (aimError > AIM_DEADZONE_DEGREES
+        && due
         && (!this.rotationManager.isRotating()
-            || Math.abs(Mth.wrapDegrees(targetYaw - this.rotationManager.getTargetYaw()))
+            || Math.abs(Mth.wrapDegrees(desiredYaw - this.rotationManager.getTargetYaw()))
                 > AIM_RETARGET_DEGREES)) {
       // Urgent aiming skips the humanized overshoot/tremor, which looks like
       // camera shake while walking.
       this.rotationManager.rotateToUrgent(
-          targetYaw, targetPitch, this.rotationSpeed.get().floatValue());
+          desiredYaw, desiredPitch, this.rotationSpeed.get().floatValue());
+      this.lastAimAt = now;
       this.rotationOwned = true;
     }
 
@@ -348,7 +339,7 @@ public class AutoWalk extends Module {
       this.rotationOwned = false;
     }
 
-    float yawError = Math.abs(Mth.wrapDegrees(desiredYaw - player.getYRot()));
+    float yawError = aimError;
 
     if (yawError > this.yawTolerance.get()) {
       this.releaseInput();
@@ -516,15 +507,58 @@ public class AutoWalk extends Module {
     }
   }
 
-  private Vec3 computeLookAhead(List<Vec3> waypoints) {
+  /**
+   * Projects the player onto the path and walks {@code lookAhead} blocks along it. Starting from
+   * the projection instead of {@code waypoints[0]} keeps the aim point stable while the planner's
+   * start node (and Theta* shortcuts) change every tick.
+   */
+  private Vec3 computeLookAhead(LocalPlayer player, List<Vec3> waypoints) {
     if (waypoints.isEmpty()) {
       return null;
     }
 
-    double remaining = Math.max(0.1D, this.lookAhead.get());
-    Vec3 previous = waypoints.get(0);
+    if (waypoints.size() == 1) {
+      return waypoints.get(0);
+    }
 
-    for (int index = 1; index < waypoints.size(); index++) {
+    Vec3 playerPos = player.position();
+    double look = Math.max(0.1D, this.lookAhead.get());
+
+    int bestSegment = 0;
+    double bestDistance = Double.MAX_VALUE;
+    Vec3 bestPoint = waypoints.get(0);
+
+    for (int index = 0; index + 1 < waypoints.size(); index++) {
+      Vec3 from = waypoints.get(index);
+      Vec3 to = waypoints.get(index + 1);
+      double dx = to.x - from.x;
+      double dz = to.z - from.z;
+      double lengthSqr = dx * dx + dz * dz;
+      double t =
+          lengthSqr <= 1.0E-6D
+              ? 0.0D
+              : Math.max(
+                  0.0D,
+                  Math.min(
+                      1.0D,
+                      ((playerPos.x - from.x) * dx + (playerPos.z - from.z) * dz) / lengthSqr));
+      Vec3 point = new Vec3(from.x + dx * t, from.y + (to.y - from.y) * t, from.z + dz * t);
+
+      double offsetX = point.x - playerPos.x;
+      double offsetZ = point.z - playerPos.z;
+      double distance = offsetX * offsetX + offsetZ * offsetZ;
+
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        bestSegment = index;
+        bestPoint = point;
+      }
+    }
+
+    double remaining = look;
+    Vec3 previous = bestPoint;
+
+    for (int index = bestSegment + 1; index < waypoints.size(); index++) {
       Vec3 next = waypoints.get(index);
       double segment = previous.distanceTo(next);
 
@@ -542,6 +576,19 @@ public class AutoWalk extends Module {
     }
 
     return previous;
+  }
+
+  private Vec3 filterAim(Vec3 current, Vec3 desired, float factor) {
+    if (current == null) {
+      return desired;
+    }
+
+    Vec3 delta = desired.subtract(current);
+    if (delta.lengthSqr() > AIM_SNAP_DISTANCE_SQR) {
+      return desired;
+    }
+
+    return current.add(delta.scale(factor));
   }
 
   private boolean atGoal(LocalPlayer player, PathResult result) {
@@ -696,7 +743,8 @@ public class AutoWalk extends Module {
 
     this.jumpTicks = 0;
     this.sprintActive = false;
-    this.hasSmoothedAim = false;
+    this.smoothedAim = null;
+    this.lastAimAt = 0L;
     this.lastProgressPos = null;
     this.lastProgressAt = System.currentTimeMillis();
   }

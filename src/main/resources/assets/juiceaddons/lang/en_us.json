@@ -355,7 +355,7 @@
   "setting.autowalk.lookAhead.name": "Look Ahead",
   "setting.autowalk.rotationSpeed.desc": "RotationManager speed multiplier.",
   "setting.autowalk.rotationSpeed.name": "Rotation Speed",
-  "setting.autowalk.smoothRotation.desc": "Filter the aim target to reduce camera jitter.",
+  "setting.autowalk.smoothRotation.desc": "Stronger aim-point filtering; reduces camera jitter but reacts slower.",
   "setting.autowalk.smoothRotation.name": "Aim Smoothing",
   "setting.autowalk.sprint.desc": "Sprint when the path is straight and aligned.",
   "setting.autowalk.sprint.name": "Sprint",
