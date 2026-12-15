@@ -42,12 +42,16 @@ public class AutoWalk extends Module {
   private static final long NO_PATH_MESSAGE_COOLDOWN_MS = 5_000L;
   private static final double PROGRESS_EPSILON_SQR = 0.01D;
   private static final int MAX_STUCK_ATTEMPTS = 3;
-  private static final float AIM_DEADZONE_DEGREES = 3.0F;
-  private static final float AIM_RETARGET_DEGREES = 12.0F;
-  private static final float AIM_LARGE_ERROR_DEGREES = 25.0F;
-  private static final long AIM_INTERVAL_MS = 100L;
-  private static final float AIM_NORMAL_FILTER = 0.32F;
-  private static final float AIM_EXTRA_FILTER = 0.18F;
+  private static final float AIM_DEADZONE_DEGREES = 2.5F;
+  private static final float AIM_RETARGET_DEGREES = 10.0F;
+  private static final float AIM_LARGE_ERROR_DEGREES = 30.0F;
+  private static final long AIM_INTERVAL_MS = 80L;
+  private static final float AIM_TURN_GAIN = 0.4F;
+  private static final float AIM_MAX_TURN_STEP = 6.0F;
+  private static final float AIM_MAX_PITCH_STEP = 3.0F;
+  private static final float AIM_SNAP_DEGREES = 70.0F;
+  private static final float AIM_NORMAL_FILTER = 0.6F;
+  private static final float AIM_EXTRA_FILTER = 0.4F;
   private static final double AIM_SNAP_DISTANCE_SQR = 36.0D;
   private static final float SPRINT_START_DEGREES = 7.0F;
   private static final float SPRINT_STOP_DEGREES = 13.0F;
@@ -70,6 +74,9 @@ public class AutoWalk extends Module {
   private boolean previousSprint;
   private boolean rotationOwned;
   private boolean sprintActive;
+  private boolean hasCommandedAim;
+  private float commandedYaw;
+  private float commandedPitch;
   private Vec3 smoothedAim;
   private long lastAimAt;
 
@@ -87,7 +94,7 @@ public class AutoWalk extends Module {
               "Look Ahead",
               "Distance ahead on the path used as the aiming point.",
               "Movement",
-              2.0D,
+              2.5D,
               1.0D,
               4.0D,
               0.1D));
@@ -132,7 +139,7 @@ public class AutoWalk extends Module {
               "Yaw Tolerance",
               "Move only when the view is within this many degrees of the path.",
               "Movement",
-              30.0D,
+              20.0D,
               10.0D,
               60.0D,
               5.0D));
@@ -329,20 +336,49 @@ public class AutoWalk extends Module {
     float[] rotation = RotationUtils.getRotation(eye, this.smoothedAim);
     float desiredYaw = rotation[0];
     float desiredPitch = rotation[1];
-    float aimError = Math.abs(Mth.wrapDegrees(desiredYaw - player.getYRot()));
 
+    if (!this.hasCommandedAim) {
+      this.commandedYaw = player.getYRot();
+      this.commandedPitch = player.getXRot();
+      this.hasCommandedAim = true;
+    }
+
+    // Command a rate-limited angle instead of the raw path angle. The walker
+    // keeps moving while slightly off-path, and the view slides back onto the
+    // path over several ticks instead of snapping and overshooting.
+    float desiredDelta = Mth.wrapDegrees(desiredYaw - this.commandedYaw);
+    if (Math.abs(desiredDelta) >= AIM_SNAP_DEGREES) {
+      this.commandedYaw = desiredYaw;
+    } else {
+      this.commandedYaw =
+          Mth.wrapDegrees(
+              this.commandedYaw
+                  + Mth.clamp(desiredDelta * AIM_TURN_GAIN, -AIM_MAX_TURN_STEP, AIM_MAX_TURN_STEP));
+    }
+
+    this.commandedPitch =
+        Mth.clamp(
+            this.commandedPitch
+                + Mth.clamp(
+                    (desiredPitch - this.commandedPitch) * AIM_TURN_GAIN,
+                    -AIM_MAX_PITCH_STEP,
+                    AIM_MAX_PITCH_STEP),
+            -90.0F,
+            90.0F);
+
+    float aimError = Math.abs(Mth.wrapDegrees(this.commandedYaw - player.getYRot()));
     boolean largeError = aimError > AIM_LARGE_ERROR_DEGREES;
     boolean due = largeError || now - this.lastAimAt >= AIM_INTERVAL_MS;
 
     if (aimError > AIM_DEADZONE_DEGREES
         && due
         && (!this.rotationManager.isRotating()
-            || Math.abs(Mth.wrapDegrees(desiredYaw - this.rotationManager.getTargetYaw()))
+            || Math.abs(Mth.wrapDegrees(this.commandedYaw - this.rotationManager.getTargetYaw()))
                 > AIM_RETARGET_DEGREES)) {
       // Urgent aiming skips the humanized overshoot/tremor, which looks like
       // camera shake while walking.
       this.rotationManager.rotateToUrgent(
-          desiredYaw, desiredPitch, this.rotationSpeed.get().floatValue());
+          this.commandedYaw, this.commandedPitch, this.rotationSpeed.get().floatValue());
       this.lastAimAt = now;
       this.rotationOwned = true;
     }
@@ -351,9 +387,9 @@ public class AutoWalk extends Module {
       this.rotationOwned = false;
     }
 
-    float yawError = aimError;
+    float pathError = Math.abs(Mth.wrapDegrees(desiredYaw - player.getYRot()));
 
-    if (yawError > this.yawTolerance.get()) {
+    if (pathError > this.yawTolerance.get()) {
       this.releaseInput();
       this.lastProgressPos = player.position();
       this.lastProgressAt = now;
@@ -363,10 +399,10 @@ public class AutoWalk extends Module {
     boolean wantsSprint = this.sprint.get() && this.shouldSprint(player, result);
 
     if (this.sprintActive) {
-      if (!wantsSprint || yawError > SPRINT_STOP_DEGREES) {
+      if (!wantsSprint || pathError > SPRINT_STOP_DEGREES) {
         this.sprintActive = false;
       }
-    } else if (wantsSprint && yawError < SPRINT_START_DEGREES) {
+    } else if (wantsSprint && pathError < SPRINT_START_DEGREES) {
       this.sprintActive = true;
     }
 
@@ -762,6 +798,7 @@ public class AutoWalk extends Module {
 
     this.jumpTicks = 0;
     this.sprintActive = false;
+    this.hasCommandedAim = false;
     this.smoothedAim = null;
     this.lastAimAt = 0L;
     this.lastProgressPos = null;
