@@ -307,6 +307,8 @@
   "setting.nuker.targetTimeout.name": "目标超时 (ms)",
   "setting.nuker.targetTimeoutNotify.desc": "目标超时切换方块时显示提示。",
   "setting.nuker.targetTimeoutNotify.name": "超时提示",
+  "setting.nuker.useMiningSpeedBoost.desc": "收到“Mining Speed Boost is now available!”消息时自动右键，开启 Nuker 时也会右键一次。仅在手持镐子或钻头（海晶碎片）时生效。",
+  "setting.nuker.useMiningSpeedBoost.name": "自动使用 Mining Speed Boost",
   "setting.pathfinding.clearanceField.desc": "优先选择远离墙面的路径。",
   "setting.pathfinding.clearanceField.name": "离墙场",
   "setting.pathfinding.clearanceRadius.desc": "期望与墙保持的距离。",

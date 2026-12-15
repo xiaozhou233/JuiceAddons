@@ -307,6 +307,8 @@
   "setting.nuker.targetTimeout.name": "Target Timeout (ms)",
   "setting.nuker.targetTimeoutNotify.desc": "Show a message when a target times out and Nuker mines the next block.",
   "setting.nuker.targetTimeoutNotify.name": "Timeout Notify",
+  "setting.nuker.useMiningSpeedBoost.desc": "Right-click when the server announces \"Mining Speed Boost is now available!\", and once when Nuker is enabled. Only works while holding a pickaxe or a drill (prismarine shard).",
+  "setting.nuker.useMiningSpeedBoost.name": "Use Mining Speed Boost",
   "setting.pathfinding.clearanceField.desc": "Prefer paths that stay away from walls.",
   "setting.pathfinding.clearanceField.name": "Clearance Field",
   "setting.pathfinding.clearanceRadius.desc": "Desired distance from walls.",

@@ -20,6 +20,7 @@ import lombok.Getter;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLevelEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -96,6 +97,23 @@ public class Nuker extends Module {
 
   /** Minimum delay between timeout notifications, so a stuck loop cannot spam chat. */
   private static final long TIMEOUT_NOTIFY_COOLDOWN_MS = 2000L;
+
+  /** Lowercase server message that means the pickaxe ability is ready again. */
+  private static final String BOOST_READY_MESSAGE = "mining speed boost is now available!";
+
+  /** Random delay before the Mining Speed Boost right-click, to look less mechanical. */
+  private static final long BOOST_MIN_DELAY_MS = 100L;
+
+  private static final long BOOST_MAX_DELAY_MS = 300L;
+
+  /** How long a pending Mining Speed Boost click may wait for the player to be able to use it. */
+  private static final long BOOST_USE_WINDOW_MS = 5000L;
+
+  /** How long an enable-triggered click may wait, so it survives configuring the module. */
+  private static final long BOOST_ENABLE_WINDOW_MS = 30000L;
+
+  /** Ignore duplicate "now available" messages within this window. */
+  private static final long BOOST_CLICK_COOLDOWN_MS = 1000L;
 
   private static final int GLOW_COLOR = 0xFFFF00FF;
 
@@ -192,6 +210,16 @@ public class Nuker extends Module {
               "Show a message when a target times out and Nuker mines the next block.",
               "Settings",
               true));
+  private final BooleanSetting useMiningSpeedBoost =
+      addSetting(
+          new BooleanSetting(
+              "useMiningSpeedBoost",
+              "Use Mining Speed Boost",
+              "Right-click when the server announces \"Mining Speed Boost is now available!\", and"
+                  + " once when Nuker is enabled. Only works while holding a pickaxe or a drill"
+                  + " (prismarine shard).",
+              "Settings",
+              false));
 
   /** Recently mined positions -> timestamp, used as a soft selection penalty. */
   private final Map<BlockPos, Long> recentTargets = new HashMap<>();
@@ -228,6 +256,15 @@ public class Nuker extends Module {
   /** Last time the target timeout message was shown. */
   private long lastTimeoutNotifyMs;
 
+  /** When the pending Mining Speed Boost right-click is due, or 0 when none is pending. */
+  private long boostUseAtMs;
+
+  /** Deadline for the pending right-click, so a blocked click is not fired much later. */
+  private long boostWindowEndMs;
+
+  /** Last time a boost right-click was scheduled, used to ignore duplicate messages. */
+  private long lastBoostScheduledMs;
+
   public Nuker() {
     super("Nuker", "Automatically mines nearby matching blocks.", ModuleCategory.MACRO, false);
     instance = this;
@@ -251,6 +288,9 @@ public class Nuker extends Module {
             setEnabled(false);
           }
         }));
+
+    // Chat and action bar messages tell us when the pickaxe ability is ready.
+    ClientReceiveMessageEvents.GAME.register(Nuker::onGameMessage);
   }
 
   /**
@@ -276,6 +316,89 @@ public class Nuker extends Module {
     }
   }
 
+  /** Called by {@link ClientReceiveMessageEvents#GAME} for chat and action bar messages. */
+  public static void onGameMessage(Component message, boolean overlay) {
+    Nuker module = instance;
+    if (module == null) {
+      return;
+    }
+
+    try {
+      module.handleGameMessage(message);
+    } catch (RuntimeException exception) {
+      JuiceAddons.LOGGER.error("[Nuker] failed to inspect chat message", exception);
+    }
+  }
+
+  private void handleGameMessage(Component message) {
+    if (!this.isEnabled() || !this.useMiningSpeedBoost.get()) {
+      return;
+    }
+
+    String text = ChatFormatting.stripFormatting(message.getString()).toLowerCase(Locale.ROOT);
+    if (!text.contains(BOOST_READY_MESSAGE)) {
+      return;
+    }
+
+    this.scheduleMiningSpeedBoost(Util.getMillis(), BOOST_USE_WINDOW_MS);
+  }
+
+  /**
+   * Schedules one pickaxe ability right-click if the player is holding a pickaxe or a drill. Used
+   * both by the "now available" message and by enabling Nuker.
+   */
+  private void scheduleMiningSpeedBoost(long now, long windowMs) {
+    if (this.boostUseAtMs > 0L
+        || now - this.lastBoostScheduledMs < BOOST_CLICK_COOLDOWN_MS) {
+      return;
+    }
+
+    LocalPlayer player = this.mc().player;
+    if (player == null || !isPickaxeOrDrill(player.getMainHandItem())) {
+      return;
+    }
+
+    this.lastBoostScheduledMs = now;
+    this.boostUseAtMs =
+        now + ThreadLocalRandom.current().nextLong(BOOST_MIN_DELAY_MS, BOOST_MAX_DELAY_MS + 1L);
+    this.boostWindowEndMs = now + windowMs;
+  }
+
+  /**
+   * Performs a scheduled Mining Speed Boost right-click once it is due. The click waits for a moment
+   * when a screen is open or the player is busy, but gives up after {@link #BOOST_USE_WINDOW_MS} so
+   * it cannot fire long after the server announced the ability.
+   */
+  private void tickMiningSpeedBoost(Minecraft minecraft) {
+    if (this.boostUseAtMs == 0L) {
+      return;
+    }
+
+    long now = Util.getMillis();
+    if (now < this.boostUseAtMs) {
+      return;
+    }
+
+    if (now > this.boostWindowEndMs) {
+      this.boostUseAtMs = 0L;
+      return;
+    }
+
+    LocalPlayer player = minecraft.player;
+    if (player == null
+        || minecraft.gameMode == null
+        || minecraft.gui.screen() != null
+        || player.isUsingItem()
+        || player.isHandsBusy()
+        || !isPickaxeOrDrill(player.getMainHandItem())) {
+      return;
+    }
+
+    this.boostUseAtMs = 0L;
+    ((MinecraftAccessor) minecraft).juiceaddons$startUseItem();
+    JuiceAddons.LOGGER.debug("[Nuker] Used Mining Speed Boost");
+  }
+
   private static Vec3 pointOnFace(BlockPos pos, Direction face, double u, double v) {
     double x = pos.getX();
     double y = pos.getY();
@@ -294,6 +417,11 @@ public class Nuker extends Module {
   private static Vec3 faceCenter(BlockPos pos, Direction face) {
     return Vec3.atCenterOf(pos)
         .add(face.getStepX() * 0.5D, face.getStepY() * 0.5D, face.getStepZ() * 0.5D);
+  }
+
+  /** Pickaxes exist in vanilla, drills are prismarine shards on this server. */
+  private static boolean isPickaxeOrDrill(ItemStack stack) {
+    return stack.is(ItemTags.PICKAXES) || stack.is(Items.PRISMARINE_SHARD);
   }
 
   private void handleAntiCheck(AntiCheckTrigger trigger) {
@@ -318,7 +446,7 @@ public class Nuker extends Module {
     }
 
     ItemStack held = player.getMainHandItem();
-    if (!held.is(ItemTags.PICKAXES) && !held.is(Items.PRISMARINE_SHARD)) {
+    if (!isPickaxeOrDrill(held)) {
       return;
     }
 
@@ -344,6 +472,11 @@ public class Nuker extends Module {
         .sendSystemMessage(
             Component.literal(Prefix.PREFIX + Lang.tr("msg.nuker.enabled", "[Nuker] Enabled."))
                 .withStyle(ChatFormatting.GREEN));
+
+    // Use the ability once when the module starts, in case it is already ready.
+    if (this.useMiningSpeedBoost.get()) {
+      this.scheduleMiningSpeedBoost(Util.getMillis(), BOOST_ENABLE_WINDOW_MS);
+    }
   }
 
   @Override
@@ -376,6 +509,10 @@ public class Nuker extends Module {
       this.stopAiming();
       return;
     }
+
+    // A scheduled pickaxe ability right-click has its own guards and must run
+    // before the mining logic touches the attack input.
+    this.tickMiningSpeedBoost(minecraft);
 
     // When vanilla already handles the held left click, let it own the
     // destroy state so we never call continueAttack twice in one tick.
@@ -564,6 +701,7 @@ public class Nuker extends Module {
                 .withStyle(ChatFormatting.RED));
     this.stopMining(this.mc());
     this.stopAiming();
+    this.boostUseAtMs = 0L;
   }
 
   private void driveMining(Minecraft minecraft) {
