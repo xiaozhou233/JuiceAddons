@@ -263,7 +263,7 @@ public class PathFinding extends Module {
     planner.tick(this.isEnabled(), this.settingsSnapshot());
   }
 
-  /** Current path search options, shared with modules such as PathWalker. */
+  /** Current path search options, shared with modules such as AutoWalk. */
   public PathSettings settingsSnapshot() {
     return new PathSettings(
         (int) Math.round(this.searchRadius.get()),

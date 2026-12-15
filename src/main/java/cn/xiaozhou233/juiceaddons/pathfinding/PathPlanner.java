@@ -257,7 +257,7 @@ public final class PathPlanner {
 
   /**
    * Enables collection of the (up to 512) expanded search nodes. Only the debug renderer needs
-   * these; API requests and PathWalker leave it off to avoid allocating hundreds of BlockPos
+   * these; API requests and AutoWalk leave it off to avoid allocating hundreds of BlockPos
    * objects on every search revision.
    */
   public void setCollectExpandedNodes(boolean collect) {
