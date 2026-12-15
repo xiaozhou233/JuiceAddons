@@ -59,6 +59,7 @@
   "enum.BlockType.COALBLOCK": "Coal Block",
   "enum.BlockType.DIAMONDBLOCK": "Diamond Block",
   "enum.BlockType.EMERALDBLOCK": "Emerald Block",
+  "enum.BlockType.GEMSTONE": "Gemstone",
   "enum.BlockType.GOLDBLOCK": "Gold Block",
   "enum.BlockType.IRONBLOCK": "Iron Block",
   "enum.BlockType.LAPISBLOCK": "Lapis Block",

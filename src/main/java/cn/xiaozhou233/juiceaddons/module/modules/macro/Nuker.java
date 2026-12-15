@@ -122,6 +122,12 @@ public class Nuker extends Module {
   /** Fixed rotation speed, as a fraction of {@link RotationManager}'s normal pace. */
   private static final float AIM_SPEED = 0.40f;
 
+  /**
+   * Every block the server uses for gemstones: glass and glass panes, in all dye colors. Built once,
+   * because {@link #matches} runs for every block in the search radius.
+   */
+  private static final Set<Block> GEMSTONE_BLOCKS = buildGemstoneBlocks();
+
   private static Nuker instance;
   private final BooleanSetting autoDisabled =
       addSetting(
@@ -422,6 +428,19 @@ public class Nuker extends Module {
   /** Pickaxes exist in vanilla, drills are prismarine shards on this server. */
   private static boolean isPickaxeOrDrill(ItemStack stack) {
     return stack.is(ItemTags.PICKAXES) || stack.is(Items.PRISMARINE_SHARD);
+  }
+
+  /**
+   * Glass blocks and glass panes in every dye color, which is how gemstones appear on this server.
+   * The {@code impermeable} block tag only covers glass blocks, so panes have to be listed by hand.
+   */
+  private static Set<Block> buildGemstoneBlocks() {
+    Set<Block> blocks = new HashSet<>();
+    blocks.add(Blocks.GLASS);
+    blocks.add(Blocks.GLASS_PANE);
+    blocks.addAll(Blocks.STAINED_GLASS.asList());
+    blocks.addAll(Blocks.STAINED_GLASS_PANE.asList());
+    return Set.copyOf(blocks);
   }
 
   private void handleAntiCheck(AntiCheckTrigger trigger) {
@@ -953,6 +972,7 @@ public class Nuker extends Module {
       case EMERALDBLOCK -> state.is(Blocks.EMERALD_BLOCK);
       case REDSTONEBLOCK -> state.is(Blocks.REDSTONE_BLOCK);
       case LAPISBLOCK -> state.is(Blocks.LAPIS_BLOCK);
+      case GEMSTONE -> GEMSTONE_BLOCKS.contains(state.getBlock());
     };
   }
 
@@ -1112,7 +1132,8 @@ public class Nuker extends Module {
     DIAMONDBLOCK("Diamond Block"),
     EMERALDBLOCK("Emerald Block"),
     REDSTONEBLOCK("Redstone Block"),
-    LAPISBLOCK("Lapis Block");
+    LAPISBLOCK("Lapis Block"),
+    GEMSTONE("Gemstone");
 
     @Getter private final String name;
 

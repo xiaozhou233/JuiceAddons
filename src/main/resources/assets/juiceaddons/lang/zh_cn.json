@@ -59,6 +59,7 @@
   "enum.BlockType.COALBLOCK": "煤炭块",
   "enum.BlockType.DIAMONDBLOCK": "钻石块",
   "enum.BlockType.EMERALDBLOCK": "绿宝石块",
+  "enum.BlockType.GEMSTONE": "宝石",
   "enum.BlockType.GOLDBLOCK": "金块",
   "enum.BlockType.IRONBLOCK": "铁块",
   "enum.BlockType.LAPISBLOCK": "青金石块",
