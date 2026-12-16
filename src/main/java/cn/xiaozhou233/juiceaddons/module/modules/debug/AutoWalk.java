@@ -7,6 +7,7 @@ import cn.xiaozhou233.juiceaddons.module.ModuleManager;
 import cn.xiaozhou233.juiceaddons.module.modules.debug.PathFinding;
 import cn.xiaozhou233.juiceaddons.module.setting.BooleanSetting;
 import cn.xiaozhou233.juiceaddons.module.setting.NumberSetting;
+import cn.xiaozhou233.juiceaddons.pathfinding.PathPlanner;
 import cn.xiaozhou233.juiceaddons.pathfinding.PathRequest;
 import cn.xiaozhou233.juiceaddons.pathfinding.PathResult;
 import cn.xiaozhou233.juiceaddons.pathfinding.PathSettings;
@@ -16,7 +17,9 @@ import cn.xiaozhou233.juiceaddons.util.Lang;
 import cn.xiaozhou233.juiceaddons.util.Prefix;
 import cn.xiaozhou233.juiceaddons.util.RotationManager;
 import cn.xiaozhou233.juiceaddons.util.RotationUtils;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.ThreadLocalRandom;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
@@ -39,6 +42,32 @@ import net.minecraft.world.phys.Vec3;
  */
 @Environment(EnvType.CLIENT)
 public class AutoWalk extends Module {
+
+  /** Public walker state for other modules. */
+  public enum State {
+    IDLE,
+    SEARCHING,
+    WALKING,
+    WAITING,
+    PAUSED,
+    ARRIVED,
+    NO_PATH,
+    CANCELLED
+  }
+
+  /** Immutable snapshot returned by {@link #status()}. */
+  public record Status(
+      State state,
+      BlockPos target,
+      BlockPos goal,
+      double remainingDistance,
+      String detail) {}
+
+  /** Receives a callback whenever the public state or target changes. */
+  @FunctionalInterface
+  public interface StatusListener {
+    void onStatusChanged(Status status);
+  }
 
   private static final long NO_PATH_MESSAGE_COOLDOWN_MS = 5_000L;
   private static final double PROGRESS_EPSILON_SQR = 0.01D;
@@ -63,9 +92,14 @@ public class AutoWalk extends Module {
   private BlockPos target;
   private PathRequest request;
   private PathSettings requestSettings;
+  private PathResult lastResult;
+  private final List<StatusListener> listeners = new ArrayList<>();
+  private State notifiedState;
+  private BlockPos notifiedTarget;
 
   private boolean arrived;
   private boolean cancelled;
+  private boolean waiting;
   private boolean waitNotified;
   private boolean worldChangeDisable;
   private boolean inputOwned;
@@ -81,7 +115,6 @@ public class AutoWalk extends Module {
   private float commandedPitch;
   private int strafe;
   private long lastAimAt;
-  private long lastPauseLogAt;
 
   private int jumpTicks;
   private int stuckAttempts;
@@ -226,21 +259,52 @@ public class AutoWalk extends Module {
     return instance;
   }
 
-  public void setTarget(BlockPos target) {
-    this.target = target == null ? null : target.immutable();
-    this.arrived = false;
-    this.cancelled = false;
-    this.waitNotified = false;
-    this.stuckAttempts = 0;
-    this.lastProgressPos = null;
-    this.lastProgressAt = System.currentTimeMillis();
-    this.stopWalking();
+  /**
+   * Starts walking to {@code target} and enables the module. Must be called on the client thread.
+   * When {@code Sync Path Renderer} is enabled, the target is also given to the PathFinding
+   * renderer.
+   */
+  public void start(BlockPos target) {
+    this.setTarget(target);
+    this.setEnabled(true);
+
+    if (this.target != null && this.syncRenderer.get()) {
+      PathPlanner.get().setTarget(this.target);
+      ModuleManager.setEnabled(PathFinding.class, true);
+    }
   }
 
+  /** Clears the target and stops moving, leaving the module enabled. */
   public void clearTarget() {
     this.target = null;
     this.arrived = false;
     this.cancelled = false;
+    this.waiting = false;
+    this.lastResult = null;
+    this.stopWalking();
+
+    if (this.syncRenderer.get()) {
+      PathPlanner.get().clearTarget();
+    }
+  }
+
+  /** Clears the target and disables the module. */
+  public void stop() {
+    this.clearTarget();
+    this.setEnabled(false);
+  }
+
+  /** Replaces the target of an already running walker without emitting another enable message. */
+  private void setTarget(BlockPos target) {
+    this.target = target == null ? null : target.immutable();
+    this.arrived = false;
+    this.cancelled = false;
+    this.waiting = false;
+    this.waitNotified = false;
+    this.stuckAttempts = 0;
+    this.lastResult = null;
+    this.lastProgressPos = null;
+    this.lastProgressAt = System.currentTimeMillis();
     this.stopWalking();
   }
 
@@ -248,13 +312,104 @@ public class AutoWalk extends Module {
     return this.target;
   }
 
-  /** True when the command should mirror the target into the PathFinding renderer. */
-  public boolean syncsPathRenderer() {
-    return this.syncRenderer.get();
+  /** True while a target is set and the walker has not arrived or been cancelled. */
+  public boolean isActive() {
+    return this.isEnabled() && this.target != null && !this.arrived && !this.cancelled;
+  }
+
+  /** Immutable snapshot of the public walker state. */
+  public Status status() {
+    State state;
+    String detail = "";
+
+    if (!this.isEnabled() || this.target == null) {
+      state = State.IDLE;
+    } else if (this.arrived) {
+      state = State.ARRIVED;
+    } else if (this.cancelled) {
+      state = State.CANCELLED;
+    } else if (this.request == null) {
+      state = State.SEARCHING;
+    } else {
+      PathStatus pathStatus = this.request.getStatus();
+      detail = pathStatus.name();
+
+      if (pathStatus == PathStatus.NO_PATH
+          || pathStatus == PathStatus.NO_TARGET
+          || pathStatus == PathStatus.OUTSIDE
+          || pathStatus == PathStatus.TOO_FAR) {
+        state = State.NO_PATH;
+      } else if (pathStatus == PathStatus.SEARCHING || pathStatus == PathStatus.IDLE) {
+        state = State.SEARCHING;
+      } else if (this.inputOwned) {
+        state = State.WALKING;
+      } else if (this.waiting) {
+        state = State.WAITING;
+      } else {
+        state = State.PAUSED;
+      }
+    }
+
+    BlockPos goal = this.lastResult != null ? this.lastResult.goal() : this.target;
+    double remainingDistance = Double.NaN;
+    LocalPlayer player = this.mc().player;
+
+    if (player != null) {
+      if (this.lastResult != null && !this.lastResult.waypoints().isEmpty()) {
+        List<Vec3> waypoints = this.lastResult.waypoints();
+        remainingDistance = player.position().distanceTo(waypoints.get(waypoints.size() - 1));
+      } else if (this.target != null) {
+        remainingDistance = player.position().distanceTo(Vec3.atBottomCenterOf(this.target));
+      }
+    }
+
+    return new Status(state, this.target, goal, remainingDistance, detail);
+  }
+
+  /** Adds a listener notified when the public state or target changes. */
+  public void addStatusListener(StatusListener listener) {
+    if (listener != null && !this.listeners.contains(listener)) {
+      this.listeners.add(listener);
+
+      try {
+        listener.onStatusChanged(this.status());
+      } catch (Exception exception) {
+        JuiceAddons.LOGGER.error("AutoWalk status listener threw", exception);
+      }
+    }
+  }
+
+  public void removeStatusListener(StatusListener listener) {
+    this.listeners.remove(listener);
+  }
+
+  private void publishStatus() {
+    Status status = this.status();
+
+    if (status.state() == this.notifiedState
+        && Objects.equals(status.target(), this.notifiedTarget)) {
+      return;
+    }
+
+    this.notifiedState = status.state();
+    this.notifiedTarget = status.target();
+
+    for (StatusListener listener : List.copyOf(this.listeners)) {
+      try {
+        listener.onStatusChanged(status);
+      } catch (Exception exception) {
+        JuiceAddons.LOGGER.error("AutoWalk status listener threw", exception);
+      }
+    }
   }
 
   @Override
   public void tick() {
+    this.tickInternal();
+    this.publishStatus();
+  }
+
+  private void tickInternal() {
     if (!this.isEnabled()) {
       this.releaseInput();
       return;
@@ -321,6 +476,7 @@ public class AutoWalk extends Module {
     }
 
     PathResult result = this.request.tick();
+    this.lastResult = result;
     if (!this.handleResult(player, result, now)) {
       return;
     }
@@ -512,7 +668,9 @@ public class AutoWalk extends Module {
     this.request = Pathfinding.request(this.target, settings);
     this.requestSettings = settings;
     this.lastRequestCreatedAt = now;
+    this.waiting = false;
     this.waitNotified = false;
+    this.lastResult = null;
     this.lastProgressPos = null;
     this.lastProgressAt = now;
   }
@@ -554,6 +712,8 @@ public class AutoWalk extends Module {
         && this.atLastWaypoint(player, result)) {
       // The known part ends here. Keep the request alive so chunks can load
       // (or the best-effort search can make progress) and extend the path.
+      this.waiting = true;
+
       if (!this.waitNotified) {
         this.waitNotified = true;
         this.sendMessage(
@@ -564,6 +724,7 @@ public class AutoWalk extends Module {
       return false;
     }
 
+    this.waiting = false;
     this.waitNotified = false;
     return true;
   }
@@ -868,7 +1029,9 @@ public class AutoWalk extends Module {
     this.pauseWalking();
     this.closeRequest();
     this.stuckAttempts = 0;
+    this.waiting = false;
     this.waitNotified = false;
+    this.lastResult = null;
     this.lastProgressPos = null;
     this.lastProgressAt = System.currentTimeMillis();
   }

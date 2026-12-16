@@ -162,9 +162,6 @@ public class CommandManager {
   private static int clearWalk(CommandContext<FabricClientCommandSource> context) {
     AutoWalk walker = AutoWalk.get();
     if (walker != null) {
-      if (walker.syncsPathRenderer()) {
-        PathPlanner.get().clearTarget();
-      }
       walker.clearTarget();
     }
 
@@ -212,13 +209,7 @@ public class CommandManager {
     }
 
     BlockPos target = BlockPos.containing(x, y, z);
-    walker.setTarget(target);
-    ModuleManager.setEnabled(AutoWalk.class, true);
-
-    if (walker.syncsPathRenderer()) {
-      PathPlanner.get().setTarget(target);
-      ModuleManager.setEnabled(PathFinding.class, true);
-    }
+    walker.start(target);
 
     source.sendFeedback(
         Component.literal(

@@ -667,6 +667,67 @@ API 请求本身是静默的，不会发送这些聊天消息；消息只属于 
 - 路径暂停在前沿/最近可达点（等待延长）
 - 世界切换
 
+### 9.6 在其他模块中调用
+
+`AutoWalk` 是客户端单例；调用必须在客户端线程，且同一时间只有一个目标（再次 `start` 会替换目标）。
+
+```java
+import cn.xiaozhou233.juiceaddons.module.modules.debug.AutoWalk;
+import net.minecraft.core.BlockPos;
+
+AutoWalk walker = AutoWalk.get(); // 模块已注册时非 null
+
+// 可选：监听状态变化（客户端线程回调）
+AutoWalk.StatusListener listener = status -> {
+    switch (status.state()) {
+        case ARRIVED -> { /* 到达 */ }
+        case NO_PATH, CANCELLED -> { /* 失败/取消 */ }
+        default -> {}
+    }
+};
+walker.addStatusListener(listener);
+
+// 设置目标、启用模块；Sync Path Renderer 开启时同时更新 PathFinding 渲染目标
+walker.start(new BlockPos(100, 70, 100));
+
+// 随时查询状态（不阻塞）
+AutoWalk.Status status = walker.status();
+AutoWalk.State state = status.state();
+BlockPos target = status.target();
+BlockPos goal = status.goal();
+double remaining = status.remainingDistance(); // 到已知路径末端/目标；无玩家时为 NaN
+String detail = status.detail();              // 内部 PathStatus 名称
+
+// 只清目标、停止移动，模块保持启用（等同于 /ja walk clear）
+walker.clearTarget();
+
+// 清目标并禁用模块
+walker.stop();
+
+// 取消监听
+walker.removeStatusListener(listener);
+```
+
+状态：
+
+| 状态 | 含义 |
+|---|---|
+| `IDLE` | 模块未启用或没有目标 |
+| `SEARCHING` | 正在搜索/尚未生成路径 |
+| `WALKING` | 正在按路径前进 |
+| `WAITING` | 已到 `PARTIAL` 路径末端（前沿/最近可达点），等待路径延长 |
+| `PAUSED` | GUI、水面、载具、转向未对齐等临时暂停 |
+| `ARRIVED` | 已到达目标 |
+| `NO_PATH` | 无路径、目标不可达或太远 |
+| `CANCELLED` | 手动输入或卡住取消 |
+
+说明：
+
+- 行走时使用的搜索参数来自 `PathFinding` 模块的设置；`AutoWalk` 自己的设置（Look Ahead、Yaw Tolerance 等）通过 ClickGUI 配置。
+- `start` 会启用模块，因此会像 `/ja walk` 一样发送启用/目标/到达等聊天消息。
+- `clearTarget` 保留模块启用状态；`stop` 会禁用模块。
+- 监听器只在**状态或目标变化**时触发，不会每 tick 触发；需要连续数据时轮询 `status()`。
+
 ---
 
 ## 10. 限制与注意事项
