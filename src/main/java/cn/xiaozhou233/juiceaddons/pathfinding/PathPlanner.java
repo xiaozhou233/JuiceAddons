@@ -60,6 +60,9 @@ public final class PathPlanner {
   private static final double BEST_EFFORT_REFRESH_DISTANCE = 8.0D;
   private static final long BEST_EFFORT_REFRESH_NANOS = 250_000_000L;
   private static final long BEST_EFFORT_RETRY_NANOS = 1_000_000_000L;
+  private static final long STABLE_PATH_REFRESH_NANOS = 1_000_000_000L;
+  private static final double STABLE_PATH_REFRESH_DISTANCE = 8.0D;
+  private static final double STABLE_PATH_MAX_OFFSET_SQR = 4.0D;
 
   private static PathPlanner instance;
 
@@ -82,6 +85,8 @@ public final class PathPlanner {
   private List<Long> lastRawPath = List.of();
   private List<Long> stablePath = List.of();
   private long stableGoal = Long.MIN_VALUE;
+  private long stableAnchor = Long.MIN_VALUE;
+  private long stableComputedAt;
   private List<Long> bestEffortPath = List.of();
   private long bestEffortAnchor = Long.MIN_VALUE;
   private long bestEffortGoal = Long.MIN_VALUE;
@@ -259,6 +264,17 @@ public final class PathPlanner {
       return null;
     }
 
+    long now = System.nanoTime();
+    if (now - this.stableComputedAt >= STABLE_PATH_REFRESH_NANOS) {
+      return null;
+    }
+
+    if (this.stableAnchor != Long.MIN_VALUE
+        && BlockPos.of(this.stableAnchor).distSqr(start)
+            > STABLE_PATH_REFRESH_DISTANCE * STABLE_PATH_REFRESH_DISTANCE) {
+      return null;
+    }
+
     if (this.stablePath.size() == 1) {
       return rawPath.contains(this.stablePath.get(0)) ? this.stablePath : null;
     }
@@ -294,10 +310,18 @@ public final class PathPlanner {
       }
     }
 
-    // The segment end must still be part of the freshly extracted route.
-    int checkIndex = Math.min(bestSegment + 1, this.stablePath.size() - 1);
-    if (!rawPath.contains(this.stablePath.get(checkIndex))) {
+    if (bestDistance > STABLE_PATH_MAX_OFFSET_SQR) {
+      // The player has moved away from the cached line; re-centre the path.
       return null;
+    }
+
+    // A few nodes ahead must still be part of the freshly extracted route;
+    // this keeps the cache responsive when the route actually changes.
+    int checkLimit = Math.min(bestSegment + 4, this.stablePath.size());
+    for (int index = bestSegment + 1; index < checkLimit; index++) {
+      if (!rawPath.contains(this.stablePath.get(index))) {
+        return null;
+      }
     }
 
     List<Long> trimmed = new ArrayList<>(this.stablePath.size() - bestSegment);
@@ -562,6 +586,8 @@ public final class PathPlanner {
                     : rawPath;
             this.stablePath = List.copyOf(path);
             this.stableGoal = goal.asLong();
+            this.stableAnchor = start.asLong();
+            this.stableComputedAt = System.nanoTime();
           }
 
           this.setWaypoints(path);
@@ -828,6 +854,8 @@ public final class PathPlanner {
     this.lastRawPath = List.of();
     this.stablePath = List.of();
     this.stableGoal = Long.MIN_VALUE;
+    this.stableAnchor = Long.MIN_VALUE;
+    this.stableComputedAt = 0L;
     this.clearBestEffort();
     this.lastSearchRevision = Long.MIN_VALUE;
     this.lastExpandedRevision = Long.MIN_VALUE;
@@ -853,6 +881,8 @@ public final class PathPlanner {
     this.lastRawPath = List.of();
     this.stablePath = List.of();
     this.stableGoal = Long.MIN_VALUE;
+    this.stableAnchor = Long.MIN_VALUE;
+    this.stableComputedAt = 0L;
     this.clearBestEffort();
     this.lastSearchRevision = Long.MIN_VALUE;
     this.lastExpandedRevision = Long.MIN_VALUE;
@@ -1287,6 +1317,8 @@ public final class PathPlanner {
     this.lastRawPath = List.of();
     this.stablePath = List.of();
     this.stableGoal = Long.MIN_VALUE;
+    this.stableAnchor = Long.MIN_VALUE;
+    this.stableComputedAt = 0L;
     this.lastExpandedRevision = Long.MIN_VALUE;
   }
 
