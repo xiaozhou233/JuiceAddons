@@ -259,26 +259,49 @@ public final class PathPlanner {
       return null;
     }
 
-    int closest = 0;
+    if (this.stablePath.size() == 1) {
+      return rawPath.contains(this.stablePath.get(0)) ? this.stablePath : null;
+    }
+
+    // Keep the segment the player is standing on, not the closest node. A
+    // straight Theta* path is often just [start, goal]; picking the closest
+    // node would collapse it to the goal at the half-way point.
+    int bestSegment = 0;
     double bestDistance = Double.MAX_VALUE;
-    for (int index = 0; index < this.stablePath.size(); index++) {
-      double distance = BlockPos.of(this.stablePath.get(index)).distSqr(start);
+    for (int index = 0; index + 1 < this.stablePath.size(); index++) {
+      BlockPos from = BlockPos.of(this.stablePath.get(index));
+      BlockPos to = BlockPos.of(this.stablePath.get(index + 1));
+      double dx = to.getX() - from.getX();
+      double dz = to.getZ() - from.getZ();
+      double lengthSqr = dx * dx + dz * dz;
+      double t =
+          lengthSqr <= 1.0E-6D
+              ? 0.0D
+              : Math.max(
+                  0.0D,
+                  Math.min(
+                      1.0D,
+                      ((start.getX() - from.getX()) * dx + (start.getZ() - from.getZ()) * dz)
+                          / lengthSqr));
+      double offsetX = from.getX() + dx * t - start.getX();
+      double offsetY = from.getY() + (to.getY() - from.getY()) * t - start.getY();
+      double offsetZ = from.getZ() + dz * t - start.getZ();
+      double distance = offsetX * offsetX + offsetY * offsetY + offsetZ * offsetZ;
+
       if (distance < bestDistance) {
         bestDistance = distance;
-        closest = index;
+        bestSegment = index;
       }
     }
 
-    // The closest node may be behind the player; the next one is definitely
-    // ahead and must exist on the freshly extracted route for the cache to
-    // still describe the same route.
-    int checkIndex = Math.min(closest + 1, this.stablePath.size() - 1);
+    // The segment end must still be part of the freshly extracted route.
+    int checkIndex = Math.min(bestSegment + 1, this.stablePath.size() - 1);
     if (!rawPath.contains(this.stablePath.get(checkIndex))) {
       return null;
     }
 
-    List<Long> trimmed = new ArrayList<>(this.stablePath.size() - closest);
-    for (int index = closest; index < this.stablePath.size(); index++) {
+    List<Long> trimmed = new ArrayList<>(this.stablePath.size() - bestSegment);
+    for (int index = bestSegment; index < this.stablePath.size(); index++) {
       trimmed.add(this.stablePath.get(index));
     }
 
