@@ -586,7 +586,7 @@ API 请求本身是静默的，不会发送这些聊天消息；消息只属于 
 /ja walk ~ ~ ~20
 ```
 
-`/ja walk` 使用自己的 `PathRequest`，不会改变 `PathFinding` 渲染器的目标。需要同时看到路径时，可以另外使用 `/ja path` 或手动开启 `PathFinding` 模块。
+`/ja walk` 使用自己的 `PathRequest` 行走；默认同时把目标同步给 `PathFinding` 渲染器（`AutoWalk → Display → Sync Path Renderer`），所以能看到路径。关闭该设置后两者独立，需要看路径时使用 `/ja path` 或手动开启 `PathFinding`。
 
 `/ja walk clear` 只清除目标并停止移动，不会禁用 `AutoWalk` 模块。
 
@@ -625,6 +625,12 @@ API 请求本身是静默的，不会发送这些聊天消息；消息只属于 
 | Yaw Tolerance | 35 | 10–60 | 允许偏离路径切线方向的最大角度；超过才停下转向 |
 | Sprint | true | — | 路径较长且视角对齐时冲刺 |
 | Jump | true | — | 路径需要上台阶时跳跃 |
+
+**Display**
+
+| 设置 | 默认 | 说明 |
+|---|---:|---|
+| Sync Path Renderer | true | 把 AutoWalk 目标同步给 PathFinding 渲染器 |
 
 **Safety**
 
@@ -679,7 +685,7 @@ API 请求本身是静默的，不会发送这些聊天消息；消息只属于 
 12. **多请求需要 close()**：每个请求都持有自己的图缓存。
 13. **一次性 `findPath` 可能返回 `SEARCHING`**：长路径请使用 `PathRequest`。
 14. **旋转不属于寻路 API**：路径只提供 waypoint；`AutoWalk` 通过 `RotationManager` 处理视角，其他调用方需要自己实现。
-15. **模块与 API 相互独立**：`/ja path` 只影响 DEBUG 渲染器；`AutoWalk` 使用自己的请求和 `PathFinding` 的设置快照，但不会改变渲染器目标。
+15. **模块与 API 相互独立**：`/ja path` 只影响 DEBUG 渲染器；`AutoWalk` 使用自己的请求和 `PathFinding` 的设置快照。默认会把 walk 目标同步到渲染器（`Sync Path Renderer`），关闭后两者独立。
 16. **`AutoWalk` 只注入前进/跳跃/冲刺键**：不注入左右平移，靠转向对准 waypoint；不会开门、使用物品或与方块交互。
 17. **按键注入会覆盖原版按键状态**：暂停/停止时会尽量恢复接管前的状态，但接管期间玩家手动按下的同一按键可能被覆盖。
 18. **跳跃是单次按键**：没有检查空中轨迹、低天花板或落地位置，复杂地形仍可能卡住并触发恢复逻辑。

@@ -359,6 +359,8 @@
   "setting.autowalk.smoothRotation.name": "视角平滑",
   "setting.autowalk.sprint.desc": "路径笔直且对齐时冲刺。",
   "setting.autowalk.sprint.name": "冲刺",
+  "setting.autowalk.syncRenderer.desc": "在 PathFinding 渲染器中显示自动行走的目标。",
+  "setting.autowalk.syncRenderer.name": "同步路径渲染",
   "setting.autowalk.stuckTimeout.desc": "无进展多久后尝试恢复。",
   "setting.autowalk.stuckTimeout.name": "卡住超时（毫秒）",
   "setting.autowalk.terrainRefresh.desc": "每隔 N 毫秒重建路径请求以拾取方块变化，0 关闭。",

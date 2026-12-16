@@ -359,6 +359,8 @@
   "setting.autowalk.smoothRotation.name": "Aim Smoothing",
   "setting.autowalk.sprint.desc": "Sprint when the path is straight and aligned.",
   "setting.autowalk.sprint.name": "Sprint",
+  "setting.autowalk.syncRenderer.desc": "Show the AutoWalk target in the PathFinding renderer.",
+  "setting.autowalk.syncRenderer.name": "Sync Path Renderer",
   "setting.autowalk.stuckTimeout.desc": "Milliseconds without progress before trying to recover.",
   "setting.autowalk.stuckTimeout.name": "Stuck Timeout (ms)",
   "setting.autowalk.terrainRefresh.desc": "Rebuild the path request every N ms to pick up block changes. 0 disables.",

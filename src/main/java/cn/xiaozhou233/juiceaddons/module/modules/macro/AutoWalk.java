@@ -166,8 +166,17 @@ public class AutoWalk extends Module {
           new BooleanSetting(
               "cancelOnManualInput",
               "Cancel On Manual Input",
-              "Stop auto-walking when S/A/D/Shift is pressed.",
+              "Stop auto-walking when S or sneak is pressed.",
               "Safety",
+              true));
+
+  private final BooleanSetting syncRenderer =
+      addSetting(
+          new BooleanSetting(
+              "syncRenderer",
+              "Sync Path Renderer",
+              "Show the AutoWalk target in the PathFinding renderer.",
+              "Display",
               true));
 
   private final BooleanSetting autoDisabled =
@@ -237,6 +246,11 @@ public class AutoWalk extends Module {
 
   public BlockPos getTarget() {
     return this.target;
+  }
+
+  /** True when the command should mirror the target into the PathFinding renderer. */
+  public boolean syncsPathRenderer() {
+    return this.syncRenderer.get();
   }
 
   @Override
