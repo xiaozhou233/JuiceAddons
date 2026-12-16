@@ -1,6 +1,7 @@
 package cn.xiaozhou233.juiceaddons.network.listener;
 
 import cn.xiaozhou233.juiceaddons.module.modules.macro.AutoFish;
+import cn.xiaozhou233.juiceaddons.module.modules.macro.AutoHOTM;
 import cn.xiaozhou233.juiceaddons.module.modules.macro.Nuker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -32,6 +33,7 @@ public class PlayerTeleportListener {
     }
 
     AutoFish.onAntiCheck(AntiCheckTrigger.TELEPORT);
+    AutoHOTM.onAntiCheck(AntiCheckTrigger.TELEPORT);
     Nuker.onAntiCheck(AntiCheckTrigger.TELEPORT);
   }
 }

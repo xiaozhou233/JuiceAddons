@@ -308,6 +308,22 @@ public class Nuker extends Module {
     return instance != null && instance.drivingMining;
   }
 
+  /**
+   * Enables Nuker with the Mithril + Titanium block type.
+   *
+   * @return true when this call enabled Nuker, false when it was already enabled
+   */
+  public boolean startMithrilTitaniumMining() {
+    this.blockType.set(BlockType.MITHRILWITHTITANIUM);
+
+    if (this.isEnabled()) {
+      return false;
+    }
+
+    this.setEnabled(true);
+    return true;
+  }
+
   /** Called by the network listeners when a server correction packet arrives. */
   public static void onAntiCheck(AntiCheckTrigger trigger) {
     Nuker module = instance;

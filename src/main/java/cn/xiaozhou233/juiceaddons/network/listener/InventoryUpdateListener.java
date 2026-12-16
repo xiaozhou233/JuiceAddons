@@ -1,6 +1,7 @@
 package cn.xiaozhou233.juiceaddons.network.listener;
 
 import cn.xiaozhou233.juiceaddons.module.modules.macro.AutoFish;
+import cn.xiaozhou233.juiceaddons.module.modules.macro.AutoHOTM;
 import cn.xiaozhou233.juiceaddons.module.modules.macro.Nuker;
 import net.minecraft.network.protocol.game.ClientboundContainerSetContentPacket;
 import net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket;
@@ -19,6 +20,7 @@ public class InventoryUpdateListener {
 
   public static void onSetHeldSlot(ClientboundSetHeldSlotPacket packet) {
     AutoFish.onAntiCheck(AntiCheckTrigger.HELD_SLOT);
+    AutoHOTM.onAntiCheck(AntiCheckTrigger.HELD_SLOT);
     Nuker.onAntiCheck(AntiCheckTrigger.HELD_SLOT);
   }
 }

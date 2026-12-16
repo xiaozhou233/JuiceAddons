@@ -7,6 +7,7 @@ import cn.xiaozhou233.juiceaddons.module.modules.debug.AutoWalk;
 import cn.xiaozhou233.juiceaddons.module.modules.debug.PathFinding;
 import cn.xiaozhou233.juiceaddons.module.modules.debug.Test;
 import cn.xiaozhou233.juiceaddons.module.modules.macro.AutoFish;
+import cn.xiaozhou233.juiceaddons.module.modules.macro.AutoHOTM;
 import cn.xiaozhou233.juiceaddons.module.modules.macro.HideonleafCatch;
 import cn.xiaozhou233.juiceaddons.module.modules.macro.Nuker;
 import cn.xiaozhou233.juiceaddons.module.modules.misc.IRC;
@@ -49,6 +50,7 @@ public final class ModuleManager {
     register(new Test());
     register(new PathFinding());
     register(new AutoWalk());
+    register(new AutoHOTM());
 
     for (Module module : MODULES) {
       module.loadSettings(JuiceConfig.get().modules.settingsFor(module.getName()));
