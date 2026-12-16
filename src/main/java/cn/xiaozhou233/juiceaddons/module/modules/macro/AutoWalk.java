@@ -17,6 +17,7 @@ import cn.xiaozhou233.juiceaddons.util.Prefix;
 import cn.xiaozhou233.juiceaddons.util.RotationManager;
 import cn.xiaozhou233.juiceaddons.util.RotationUtils;
 import java.util.List;
+import java.util.concurrent.ThreadLocalRandom;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLevelEvents;
@@ -42,10 +43,12 @@ public class AutoWalk extends Module {
   private static final long NO_PATH_MESSAGE_COOLDOWN_MS = 5_000L;
   private static final double PROGRESS_EPSILON_SQR = 0.01D;
   private static final int MAX_STUCK_ATTEMPTS = 3;
-  private static final float AIM_DEADZONE_DEGREES = 2.5F;
+  private static final float AIM_DEADZONE_DEGREES = 4.0F;
   private static final float AIM_RETARGET_DEGREES = 10.0F;
   private static final float AIM_LARGE_ERROR_DEGREES = 30.0F;
-  private static final long AIM_INTERVAL_MS = 80L;
+  private static final float AIM_HUMANIZED_DEGREES = 20.0F;
+  private static final long AIM_INTERVAL_MS = 120L;
+  private static final long AIM_INTERVAL_JITTER_MS = 40L;
   private static final float AIM_TURN_GAIN = 0.4F;
   private static final float AIM_MAX_TURN_STEP = 6.0F;
   private static final float AIM_MAX_PITCH_STEP = 3.0F;
@@ -94,7 +97,7 @@ public class AutoWalk extends Module {
               "Look Ahead",
               "Distance ahead on the path used as the aiming point.",
               "Movement",
-              2.5D,
+              3.0D,
               1.0D,
               4.0D,
               0.1D));
@@ -368,17 +371,27 @@ public class AutoWalk extends Module {
 
     float aimError = Math.abs(Mth.wrapDegrees(this.commandedYaw - player.getYRot()));
     boolean largeError = aimError > AIM_LARGE_ERROR_DEGREES;
-    boolean due = largeError || now - this.lastAimAt >= AIM_INTERVAL_MS;
+    long interval =
+        AIM_INTERVAL_MS
+            + (long) (ThreadLocalRandom.current().nextDouble() * AIM_INTERVAL_JITTER_MS);
+    boolean due = largeError || now - this.lastAimAt >= interval;
 
     if (aimError > AIM_DEADZONE_DEGREES
         && due
         && (!this.rotationManager.isRotating()
             || Math.abs(Mth.wrapDegrees(this.commandedYaw - this.rotationManager.getTargetYaw()))
                 > AIM_RETARGET_DEGREES)) {
-      // Urgent aiming skips the humanized overshoot/tremor, which looks like
-      // camera shake while walking.
-      this.rotationManager.rotateToUrgent(
-          this.commandedYaw, this.commandedPitch, this.rotationSpeed.get().floatValue());
+      float speed = this.rotationSpeed.get().floatValue();
+
+      if (aimError <= AIM_HUMANIZED_DEGREES) {
+        // Small corrections use the humanized aim: a short reaction delay and
+        // a tiny tremor make the view look hand-driven instead of a locked
+        // tween. Larger corrections stay urgent so corners are not sluggish.
+        this.rotationManager.rotateTo(this.commandedYaw, this.commandedPitch, speed);
+      } else {
+        this.rotationManager.rotateToUrgent(this.commandedYaw, this.commandedPitch, speed);
+      }
+
       this.lastAimAt = now;
       this.rotationOwned = true;
     }
