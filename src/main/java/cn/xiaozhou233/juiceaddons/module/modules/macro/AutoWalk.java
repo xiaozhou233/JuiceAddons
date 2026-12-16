@@ -49,13 +49,10 @@ public class AutoWalk extends Module {
   private static final float AIM_HUMANIZED_DEGREES = 20.0F;
   private static final long AIM_INTERVAL_MS = 120L;
   private static final long AIM_INTERVAL_JITTER_MS = 40L;
-  private static final float AIM_TURN_GAIN = 0.4F;
-  private static final float AIM_MAX_TURN_STEP = 6.0F;
-  private static final float AIM_MAX_PITCH_STEP = 3.0F;
   private static final float AIM_SNAP_DEGREES = 70.0F;
-  private static final float AIM_NORMAL_FILTER = 0.6F;
-  private static final float AIM_EXTRA_FILTER = 0.4F;
-  private static final double AIM_SNAP_DISTANCE_SQR = 36.0D;
+  private static final float AIM_MAX_PITCH_DEGREES = 60.0F;
+  private static final double STRAFE_START_DISTANCE = 0.35D;
+  private static final double STRAFE_STOP_DISTANCE = 0.2D;
   private static final float SPRINT_START_DEGREES = 7.0F;
   private static final float SPRINT_STOP_DEGREES = 13.0F;
 
@@ -75,13 +72,16 @@ public class AutoWalk extends Module {
   private boolean previousUp;
   private boolean previousJump;
   private boolean previousSprint;
+  private boolean previousLeft;
+  private boolean previousRight;
   private boolean rotationOwned;
   private boolean sprintActive;
   private boolean hasCommandedAim;
   private float commandedYaw;
   private float commandedPitch;
-  private Vec3 smoothedAim;
+  private int strafe;
   private long lastAimAt;
+  private long lastPauseLogAt;
 
   private int jumpTicks;
   private int stuckAttempts;
@@ -142,7 +142,7 @@ public class AutoWalk extends Module {
               "Yaw Tolerance",
               "Move only when the view is within this many degrees of the path.",
               "Movement",
-              20.0D,
+              35.0D,
               10.0D,
               60.0D,
               5.0D));
@@ -311,34 +311,18 @@ public class AutoWalk extends Module {
       return;
     }
 
-    Vec3 aim = this.computeLookAhead(player, result.waypoints());
+    AimTarget aim = this.computeAimTarget(player, result.waypoints());
     if (aim == null) {
       this.pauseWalking();
       return;
     }
 
-    Vec3 aimPoint = aim.add(0.0D, 1.5D, 0.0D);
     Vec3 eye = player.getEyePosition();
-    double aimDx = aimPoint.x - eye.x;
-    double aimDz = aimPoint.z - eye.z;
-
-    if (aimDx * aimDx + aimDz * aimDz < 0.25D) {
-      // The look-ahead is almost straight above/below us (a vertical path or
-      // we are standing on the aim point). Deriving yaw here only produces a
-      // spinning camera, so wait instead of aiming.
-      this.pauseWalking();
-      return;
-    }
-
-    this.smoothedAim =
-        this.filterAim(
-            this.smoothedAim,
-            aimPoint,
-            this.smoothRotation.get() ? AIM_EXTRA_FILTER : AIM_NORMAL_FILTER);
-
-    float[] rotation = RotationUtils.getRotation(eye, this.smoothedAim);
-    float desiredYaw = rotation[0];
-    float desiredPitch = rotation[1];
+    float desiredYaw = (float) Math.toDegrees(Math.atan2(-aim.tangentX(), aim.tangentZ()));
+    float[] lookRotation =
+        RotationUtils.getRotation(eye, aim.point().add(0.0D, 1.5D, 0.0D));
+    float desiredPitch =
+        Mth.clamp(lookRotation[1], -AIM_MAX_PITCH_DEGREES, AIM_MAX_PITCH_DEGREES);
 
     if (!this.hasCommandedAim) {
       this.commandedYaw = player.getYRot();
@@ -346,9 +330,13 @@ public class AutoWalk extends Module {
       this.hasCommandedAim = true;
     }
 
-    // Command a rate-limited angle instead of the raw path angle. The walker
-    // keeps moving while slightly off-path, and the view slides back onto the
-    // path over several ticks instead of snapping and overshooting.
+    // Command a rate-limited angle instead of the raw path angle. The view
+    // follows the path tangent smoothly and never chases the player's lateral
+    // offset, which is corrected by strafing below.
+    float turnGain = this.smoothRotation.get() ? 0.3F : 0.5F;
+    float maxTurnStep = this.smoothRotation.get() ? 4.0F : 6.0F;
+    float maxPitchStep = this.smoothRotation.get() ? 2.0F : 3.0F;
+
     float desiredDelta = Mth.wrapDegrees(desiredYaw - this.commandedYaw);
     if (Math.abs(desiredDelta) >= AIM_SNAP_DEGREES) {
       this.commandedYaw = desiredYaw;
@@ -356,16 +344,16 @@ public class AutoWalk extends Module {
       this.commandedYaw =
           Mth.wrapDegrees(
               this.commandedYaw
-                  + Mth.clamp(desiredDelta * AIM_TURN_GAIN, -AIM_MAX_TURN_STEP, AIM_MAX_TURN_STEP));
+                  + Mth.clamp(desiredDelta * turnGain, -maxTurnStep, maxTurnStep));
     }
 
     this.commandedPitch =
         Mth.clamp(
             this.commandedPitch
                 + Mth.clamp(
-                    (desiredPitch - this.commandedPitch) * AIM_TURN_GAIN,
-                    -AIM_MAX_PITCH_STEP,
-                    AIM_MAX_PITCH_STEP),
+                    (desiredPitch - this.commandedPitch) * turnGain,
+                    -maxPitchStep,
+                    maxPitchStep),
             -90.0F,
             90.0F);
 
@@ -409,6 +397,19 @@ public class AutoWalk extends Module {
       return;
     }
 
+    // Correct a lateral offset with A/D while the view keeps following the
+    // path. Steer by yawing towards a converging point would cross the path
+    // and oscillate left/right.
+    double lateral = aim.lateral();
+
+    if (lateral > STRAFE_START_DISTANCE) {
+      this.strafe = 1;
+    } else if (lateral < -STRAFE_START_DISTANCE) {
+      this.strafe = -1;
+    } else if (Math.abs(lateral) < STRAFE_STOP_DISTANCE) {
+      this.strafe = 0;
+    }
+
     boolean wantsSprint = this.sprint.get() && this.shouldSprint(player, result);
 
     if (this.sprintActive) {
@@ -431,7 +432,8 @@ public class AutoWalk extends Module {
       this.jumpTicks--;
     }
 
-    this.pressKeys(true, jumping, this.sprintActive);
+    this.pressKeys(
+        true, jumping, this.sprintActive, this.strafe < 0, this.strafe > 0);
     this.trackProgress(player, now);
   }
 
@@ -573,13 +575,17 @@ public class AutoWalk extends Module {
    * the projection instead of {@code waypoints[0]} keeps the aim point stable while the planner's
    * start node (and Theta* shortcuts) change every tick.
    */
-  private Vec3 computeLookAhead(LocalPlayer player, List<Vec3> waypoints) {
-    if (waypoints.isEmpty()) {
+  /**
+   * Finds the path projection and the tangent {@code lookAhead} blocks along the path.
+   *
+   * <p>The camera follows the tangent, not the direction from the player to a point on the path.
+   * Those differ when the player is slightly off-path: steering at a converging point makes the
+   * player cross the path and oscillate, while the tangent keeps the view stable and lets the
+   * strafe correction handle the lateral offset.
+   */
+  private AimTarget computeAimTarget(LocalPlayer player, List<Vec3> waypoints) {
+    if (waypoints.size() < 2) {
       return null;
-    }
-
-    if (waypoints.size() == 1) {
-      return waypoints.get(0);
     }
 
     Vec3 playerPos = player.position();
@@ -587,7 +593,7 @@ public class AutoWalk extends Module {
 
     int bestSegment = 0;
     double bestDistance = Double.MAX_VALUE;
-    Vec3 bestPoint = waypoints.get(0);
+    Vec3 projection = waypoints.get(0);
 
     for (int index = 0; index + 1 < waypoints.size(); index++) {
       Vec3 from = waypoints.get(index);
@@ -613,12 +619,13 @@ public class AutoWalk extends Module {
       if (distance < bestDistance) {
         bestDistance = distance;
         bestSegment = index;
-        bestPoint = point;
+        projection = point;
       }
     }
 
     double remaining = look;
-    Vec3 previous = bestPoint;
+    Vec3 previous = projection;
+    Vec3 aim = null;
 
     for (int index = bestSegment + 1; index < waypoints.size(); index++) {
       Vec3 next = waypoints.get(index);
@@ -630,33 +637,52 @@ public class AutoWalk extends Module {
       }
 
       if (segment >= remaining) {
-        return previous.add(next.subtract(previous).scale(remaining / segment));
+        aim = previous.add(next.subtract(previous).scale(remaining / segment));
+        break;
       }
 
       remaining -= segment;
       previous = next;
     }
 
-    return previous;
+    if (aim == null) {
+      aim = previous;
+    }
+
+    double tangentX = aim.x - projection.x;
+    double tangentZ = aim.z - projection.z;
+    double length = Math.sqrt(tangentX * tangentX + tangentZ * tangentZ);
+
+    if (length <= 1.0E-4D) {
+      Vec3 from = waypoints.get(bestSegment);
+      Vec3 to = waypoints.get(Math.min(bestSegment + 1, waypoints.size() - 1));
+      tangentX = to.x - from.x;
+      tangentZ = to.z - from.z;
+      length = Math.sqrt(tangentX * tangentX + tangentZ * tangentZ);
+
+      if (length <= 1.0E-4D) {
+        return null;
+      }
+    }
+
+    tangentX /= length;
+    tangentZ /= length;
+
+    double leftX = tangentZ;
+    double leftZ = -tangentX;
+    double offsetX = playerPos.x - projection.x;
+    double offsetZ = playerPos.z - projection.z;
+    double lateral = offsetX * leftX + offsetZ * leftZ;
+
+    return new AimTarget(aim, tangentX, tangentZ, lateral);
   }
+
+  private record AimTarget(Vec3 point, double tangentX, double tangentZ, double lateral) {}
 
   private static double horizontalDistance(Vec3 from, Vec3 to) {
     double dx = to.x - from.x;
     double dz = to.z - from.z;
     return Math.sqrt(dx * dx + dz * dz);
-  }
-
-  private Vec3 filterAim(Vec3 current, Vec3 desired, float factor) {
-    if (current == null) {
-      return desired;
-    }
-
-    Vec3 delta = desired.subtract(current);
-    if (delta.lengthSqr() > AIM_SNAP_DISTANCE_SQR) {
-      return desired;
-    }
-
-    return current.add(delta.scale(factor));
   }
 
   private boolean atGoal(LocalPlayer player, PathResult result) {
@@ -766,25 +792,29 @@ public class AutoWalk extends Module {
   private boolean hasManualMovementInput() {
     Options options = this.mc().options;
 
-    return options.keyDown.isDown()
-        || options.keyLeft.isDown()
-        || options.keyRight.isDown()
-        || options.keyShift.isDown();
+    // Left/right are injected for lateral correction, so only S and sneak
+    // count as manual movement input here.
+    return options.keyDown.isDown() || options.keyShift.isDown();
   }
 
-  private void pressKeys(boolean forward, boolean jump, boolean sprint) {
+  private void pressKeys(
+      boolean forward, boolean jump, boolean sprint, boolean left, boolean right) {
     Options options = this.mc().options;
 
     if (!this.inputOwned) {
       this.previousUp = options.keyUp.isDown();
       this.previousJump = options.keyJump.isDown();
       this.previousSprint = options.keySprint.isDown();
+      this.previousLeft = options.keyLeft.isDown();
+      this.previousRight = options.keyRight.isDown();
       this.inputOwned = true;
     }
 
     options.keyUp.setDown(forward);
     options.keyJump.setDown(jump);
     options.keySprint.setDown(sprint);
+    options.keyLeft.setDown(left);
+    options.keyRight.setDown(right);
   }
 
   private void releaseInput() {
@@ -796,6 +826,8 @@ public class AutoWalk extends Module {
     options.keyUp.setDown(this.previousUp);
     options.keyJump.setDown(this.previousJump);
     options.keySprint.setDown(this.previousSprint);
+    options.keyLeft.setDown(this.previousLeft);
+    options.keyRight.setDown(this.previousRight);
     this.inputOwned = false;
   }
 
@@ -812,7 +844,7 @@ public class AutoWalk extends Module {
     this.jumpTicks = 0;
     this.sprintActive = false;
     this.hasCommandedAim = false;
-    this.smoothedAim = null;
+    this.strafe = 0;
     this.lastAimAt = 0L;
     this.lastProgressPos = null;
     this.lastProgressAt = System.currentTimeMillis();
