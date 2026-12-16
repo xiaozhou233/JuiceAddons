@@ -28,6 +28,13 @@ public interface MinecraftAccessor {
   void juiceaddons$startUseItem();
 
   /**
+   * Runs vanilla's single left-click attack, including entity attacks. Vanilla skips {@code
+   * handleKeybinds} while a screen is open, so this is needed to click NPCs from a non-container UI.
+   */
+  @Invoker("startAttack")
+  boolean juiceaddons$startAttack();
+
+  /**
    * Runs vanilla's held-left-click logic, including the block breaking packets. Used by Nuker so
    * auto mining stays on the vanilla path.
    */

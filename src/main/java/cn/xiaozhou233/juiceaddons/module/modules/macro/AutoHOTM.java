@@ -2,6 +2,7 @@ package cn.xiaozhou233.juiceaddons.module.modules.macro;
 
 import cn.xiaozhou233.juiceaddons.JuiceAddons;
 import cn.xiaozhou233.juiceaddons.mixin.KeyMappingAccessor;
+import cn.xiaozhou233.juiceaddons.mixin.MinecraftAccessor;
 import cn.xiaozhou233.juiceaddons.module.Module;
 import cn.xiaozhou233.juiceaddons.module.ModuleCategory;
 import cn.xiaozhou233.juiceaddons.module.ModuleManager;
@@ -1450,7 +1451,7 @@ public class AutoHOTM extends Module {
     if (minecraft.hitResult instanceof EntityHitResult hit
         && hit.getEntity() == this.target
         && player.isWithinEntityInteractionRange(this.target, 0.0D)) {
-      this.simulateAttackClick(minecraft.options.keyAttack);
+      this.simulateAttackClick(minecraft);
       this.clicks++;
       this.clickQueued = true;
       this.lastClickAt = now;
@@ -1504,10 +1505,20 @@ public class AutoHOTM extends Module {
   }
 
   /**
-   * Feeds a single left-click through the same {@link KeyMapping} entry point the mouse handler
-   * uses. Vanilla then runs its own {@code startAttack} logic on the next tick.
+   * Feeds a single left-click through the same entry point the mouse handler uses. When a
+   * non-container screen is open, vanilla skips {@code handleKeybinds}, so the attack is invoked
+   * directly with the same {@code startAttack} logic.
    */
-  private void simulateAttackClick(KeyMapping mapping) {
+  private void simulateAttackClick(Minecraft minecraft) {
+    Screen screen = minecraft.gui.screen();
+    if (screen != null && !RotationManager.isContainerScreen(screen)) {
+      MinecraftAccessor accessor = (MinecraftAccessor) minecraft;
+      accessor.juiceaddons$setMissTime(0);
+      accessor.juiceaddons$startAttack();
+      return;
+    }
+
+    KeyMapping mapping = minecraft.options.keyAttack;
     InputConstants.Key key = ((KeyMappingAccessor) mapping).juiceaddons$getKey();
     boolean wasDown = mapping.isDown();
 
