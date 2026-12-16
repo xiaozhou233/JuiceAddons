@@ -80,6 +80,8 @@ public final class PathPlanner {
   private int frontierRefreshCounter;
   private boolean frontierDirty;
   private List<Long> lastRawPath = List.of();
+  private List<Long> stablePath = List.of();
+  private long stableGoal = Long.MIN_VALUE;
   private List<Long> bestEffortPath = List.of();
   private long bestEffortAnchor = Long.MIN_VALUE;
   private long bestEffortGoal = Long.MIN_VALUE;
@@ -237,6 +239,51 @@ public final class PathPlanner {
     for (int index = 0; index < limit; index++) {
       this.waypoints.add(feetCenter(BlockPos.of(path.get(index))).add(0.0D, PATH_Y_OFFSET, 0.0D));
     }
+  }
+
+  /**
+   * Reuses the previous smoothed polyline while the route ahead is unchanged.
+   *
+   * <p>Theta* is recomputed from the current start every time the search revision changes. Since the
+   * start moves every tick, the greedy "farthest visible node" choice changes and the line bends
+   * again on every update, which makes the rendered path and any follower's aim wobble. As long as
+   * the next cached waypoint is still part of the freshly extracted raw path, the cached line is
+   * still valid: keep it and just drop the nodes the player has already reached.
+   *
+   * @return the cached (trimmed) path, or {@code null} when a fresh path must be computed
+   */
+  private List<Long> stabilizePath(List<Long> rawPath, BlockPos start, BlockPos goal) {
+    long goalNode = goal.asLong();
+
+    if (this.stablePath.isEmpty() || this.stableGoal != goalNode) {
+      return null;
+    }
+
+    int closest = 0;
+    double bestDistance = Double.MAX_VALUE;
+    for (int index = 0; index < this.stablePath.size(); index++) {
+      double distance = BlockPos.of(this.stablePath.get(index)).distSqr(start);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        closest = index;
+      }
+    }
+
+    // The closest node may be behind the player; the next one is definitely
+    // ahead and must exist on the freshly extracted route for the cache to
+    // still describe the same route.
+    int checkIndex = Math.min(closest + 1, this.stablePath.size() - 1);
+    if (!rawPath.contains(this.stablePath.get(checkIndex))) {
+      return null;
+    }
+
+    List<Long> trimmed = new ArrayList<>(this.stablePath.size() - closest);
+    for (int index = closest; index < this.stablePath.size(); index++) {
+      trimmed.add(this.stablePath.get(index));
+    }
+
+    this.stablePath = List.copyOf(trimmed);
+    return this.stablePath;
   }
 
   public List<Vec3> getUnknownSegment() {
@@ -484,10 +531,15 @@ public final class PathPlanner {
         if (!rawPath.equals(this.lastRawPath) || this.waypoints.isEmpty()) {
           this.lastRawPath = List.copyOf(rawPath);
 
-          List<Long> path =
-              this.settings.thetaSmoothing()
-                  ? ThetaSmoother.smooth(rawPath, this.graph, 128)
-                  : rawPath;
+          List<Long> path = this.stabilizePath(rawPath, start, goal);
+          if (path == null) {
+            path =
+                this.settings.thetaSmoothing()
+                    ? ThetaSmoother.smooth(rawPath, this.graph, 128)
+                    : rawPath;
+            this.stablePath = List.copyOf(path);
+            this.stableGoal = goal.asLong();
+          }
 
           this.setWaypoints(path);
         }
@@ -751,6 +803,8 @@ public final class PathPlanner {
     this.unknownSegment.clear();
     this.expandedNodes.clear();
     this.lastRawPath = List.of();
+    this.stablePath = List.of();
+    this.stableGoal = Long.MIN_VALUE;
     this.clearBestEffort();
     this.lastSearchRevision = Long.MIN_VALUE;
     this.lastExpandedRevision = Long.MIN_VALUE;
@@ -774,6 +828,8 @@ public final class PathPlanner {
     this.unknownSegment.clear();
     this.expandedNodes.clear();
     this.lastRawPath = List.of();
+    this.stablePath = List.of();
+    this.stableGoal = Long.MIN_VALUE;
     this.clearBestEffort();
     this.lastSearchRevision = Long.MIN_VALUE;
     this.lastExpandedRevision = Long.MIN_VALUE;
@@ -1206,6 +1262,8 @@ public final class PathPlanner {
     this.expandedNodes.clear();
     this.currentGoal = null;
     this.lastRawPath = List.of();
+    this.stablePath = List.of();
+    this.stableGoal = Long.MIN_VALUE;
     this.lastExpandedRevision = Long.MIN_VALUE;
   }
 
