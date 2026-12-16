@@ -2,8 +2,8 @@ package cn.xiaozhou233.juiceaddons.command;
 
 import cn.xiaozhou233.juiceaddons.JuiceAddons;
 import cn.xiaozhou233.juiceaddons.module.ModuleManager;
+import cn.xiaozhou233.juiceaddons.module.modules.debug.AutoWalk;
 import cn.xiaozhou233.juiceaddons.module.modules.debug.PathFinding;
-import cn.xiaozhou233.juiceaddons.module.modules.macro.AutoWalk;
 import cn.xiaozhou233.juiceaddons.module.modules.misc.IRC;
 import cn.xiaozhou233.juiceaddons.network.IrcClient;
 import cn.xiaozhou233.juiceaddons.pathfinding.PathPlanner;

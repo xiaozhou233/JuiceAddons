@@ -1,4 +1,4 @@
-package cn.xiaozhou233.juiceaddons.module.modules.macro;
+package cn.xiaozhou233.juiceaddons.module.modules.debug;
 
 import cn.xiaozhou233.juiceaddons.JuiceAddons;
 import cn.xiaozhou233.juiceaddons.module.Module;
@@ -214,7 +214,7 @@ public class AutoWalk extends Module {
     super(
         "AutoWalk",
         "Walks along a computed path to a target using RotationManager.",
-        ModuleCategory.MACRO,
+        ModuleCategory.DEBUG,
         false);
 
     instance = this;

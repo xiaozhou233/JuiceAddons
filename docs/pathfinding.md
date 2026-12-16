@@ -11,7 +11,7 @@ JuiceAddons 的客户端寻路模块：
 - 对未加载区块给出“前沿实线 + 虚线估计”
 - 提供公共 API，供其他模块直接调用
 - 附带 DEBUG 模块 `PathFinding` 和 `/ja path` 指令
-- 附带 MACRO 模块 `AutoWalk` 和 `/ja walk` 指令，沿已知路径自动行走
+- 附带 DEBUG 模块 `AutoWalk` 和 `/ja walk` 指令，沿已知路径自动行走
 
 > 寻路本身只负责**计算与渲染路径**；自动行走由独立的 `AutoWalk` 模块通过公共 API 实现，也可以由其他模块基于 `PathResult.waypoints()` 自行实现。
 
@@ -55,7 +55,7 @@ src/main/java/cn/xiaozhou233/juiceaddons/pathfinding/
 
 ```text
 src/main/java/cn/xiaozhou233/juiceaddons/module/modules/debug/PathFinding.java
-src/main/java/cn/xiaozhou233/juiceaddons/module/modules/macro/AutoWalk.java
+src/main/java/cn/xiaozhou233/juiceaddons/module/modules/debug/AutoWalk.java
 ```
 
 ---
@@ -570,7 +570,7 @@ API 请求本身是静默的，不会发送这些聊天消息；消息只属于 
 
 ### 9.1 基本信息
 
-- 分类：`MACRO`
+- 分类：`DEBUG`
 - 默认关闭
 - 通过指令设置目标并自动开启：
 
@@ -770,5 +770,5 @@ API 请求本身是静默的，不会发送这些聊天消息；消息只属于 
 | `pathfinding/PathPlanner.java` | 会话、前沿、缓存、渲染数据 |
 | `pathfinding/PathEvents.java` | 全局区块/世界事件 |
 | `module/modules/debug/PathFinding.java` | DEBUG 模块/渲染 |
-| `module/modules/macro/AutoWalk.java` | MACRO 自动行走模块 |
+| `module/modules/debug/AutoWalk.java` | DEBUG 自动行走模块 |
 | `command/CommandManager.java` | `/ja path` 与 `/ja walk` 指令 |
