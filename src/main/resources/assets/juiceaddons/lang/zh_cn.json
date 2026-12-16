@@ -203,6 +203,8 @@
   "msg.walk.unavailable": "[AutoWalk] AutoWalk 模块不可用。",
   "msg.walk.usage": "[AutoWalk] 用法：/ja walk <x> <y> <z> | /ja walk clear（~ 表示相对坐标）",
   "msg.autohotm.anti_check": "[AutoHOTM] 检测到 AntiCheck —— 已禁用 AutoHOTM 以避免服务器检测。如果这是误报，请反馈。",
+  "msg.autohotm.claim_start": "[AutoHOTM] 正在领取奖励...",
+  "msg.autohotm.claim_done": "[AutoHOTM] 已关闭奖励菜单，继续挖矿。",
   "msg.autohotm.completion_claim": "[AutoHOTM] 委托完成，前往 {}。",
   "msg.autohotm.completion_failed": "[AutoHOTM] 无法开始领奖寻路。",
   "msg.autohotm.completion_npc_missing": "[AutoHOTM] 没有可用于领奖的区域 NPC。",

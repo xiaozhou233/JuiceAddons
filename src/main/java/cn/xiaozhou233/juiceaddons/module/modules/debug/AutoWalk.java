@@ -423,7 +423,7 @@ public class AutoWalk extends Module {
       return;
     }
 
-    if (minecraft.gui.screen() != null) {
+    if (RotationManager.isContainerScreen(minecraft.gui.screen())) {
       this.pauseWalking();
       return;
     }

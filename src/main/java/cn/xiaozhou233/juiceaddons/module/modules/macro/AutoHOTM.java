@@ -11,6 +11,7 @@ import cn.xiaozhou233.juiceaddons.module.setting.EnumDisplayName;
 import cn.xiaozhou233.juiceaddons.network.listener.AntiCheckTrigger;
 import cn.xiaozhou233.juiceaddons.util.Lang;
 import cn.xiaozhou233.juiceaddons.util.Prefix;
+import cn.xiaozhou233.juiceaddons.util.RotationManager;
 import cn.xiaozhou233.juiceaddons.util.RotationUtils;
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.ArrayList;
@@ -38,6 +39,12 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Util;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -123,6 +130,34 @@ public class AutoHOTM extends Module {
   /** Chat text that tells the player to visit the King. */
   private static final String COMMISSION_CLAIM_MESSAGE = "Visit the King to claim your rewards!";
 
+  /** Slots at the end of every container menu that belong to the player inventory. */
+  private static final int PLAYER_INVENTORY_SLOTS = 36;
+
+  /** Maximum clicks on one reward slot before it is skipped. */
+  private static final int MAX_CLAIM_ATTEMPTS = 3;
+
+  /** Minimum and maximum random delay before each reward click. */
+  private static final long CLAIM_MIN_DELAY_MS = 1000L;
+
+  private static final long CLAIM_MAX_DELAY_MS = 3000L;
+
+  /** Time to wait after a click before scanning the container again. */
+  private static final long CLAIM_RESCAN_MS = 500L;
+
+  /** Safety cap for one reward menu, so a stuck click cannot keep the menu open forever. */
+  private static final long CLAIM_TIMEOUT_MS = 30000L;
+
+  /** Minimum and maximum random delay before closing the reward menu. */
+  private static final long CLAIM_CLOSE_MIN_DELAY_MS = 2000L;
+
+  private static final long CLAIM_CLOSE_MAX_DELAY_MS = 5000L;
+
+  /** Delay before scanning the tab list again after a reward menu is closed. */
+  private static final long CLAIM_TAB_SCAN_DELAY_MS = 3000L;
+
+  /** Tooltip line that marks a claimable reward. */
+  private static final String CLAIM_TOOLTIP = "COMPLETED";
+
   private static AutoHOTM instance;
 
   private State state = State.IDLE;
@@ -190,11 +225,23 @@ public class AutoHOTM extends Module {
   private boolean pathActive;
   private boolean pathBlocked;
   private boolean nukerOwned;
-  private boolean completionHandled;
   private boolean completionPending;
   private boolean completionRoute;
+  private String pendingCompletionName;
+  private final Set<String> handledCompletions = new HashSet<>();
   private long nextCommissionReadAt;
   private long nextCompletionCheckAt;
+  private long tabScanBlockedUntil;
+  private int claimContainerId = -1;
+  private long claimStartedAt;
+  private long claimCloseAt;
+  private boolean claimClaimedAny;
+  private long claimClickAt;
+  private long claimRescanAt;
+  private int claimSlotIndex = -1;
+  private int claimAttempts;
+  private ItemStack claimLastStack = ItemStack.EMPTY;
+  private final Set<Integer> claimSkippedSlots = new HashSet<>();
   private Location miningArea;
   private BlockPos miningTarget;
   private final Set<BlockPos> triedMiningPoints = new HashSet<>();
@@ -230,7 +277,7 @@ public class AutoHOTM extends Module {
   }
 
   private void handleGameMessage(Component message) {
-    if (!this.isEnabled() || !this.autoPath.get() || this.completionHandled) {
+    if (!this.isEnabled() || !this.autoPath.get()) {
       return;
     }
 
@@ -240,6 +287,14 @@ public class AutoHOTM extends Module {
       return;
     }
 
+    int end = text.indexOf(COMMISSION_COMPLETE_MESSAGE);
+    String name = end > 0 ? text.substring(0, end).trim() : "";
+
+    if (!name.isEmpty() && this.handledCompletions.contains(name)) {
+      return;
+    }
+
+    this.pendingCompletionName = name;
     this.completionPending = true;
   }
 
@@ -358,7 +413,8 @@ public class AutoHOTM extends Module {
   public boolean isRunning() {
     return this.state == State.WALKING
         || this.state == State.CLICKING
-        || this.state == State.MINING_WALKING;
+        || this.state == State.MINING_WALKING
+        || this.state == State.CLAIMING;
   }
 
   public State status() {
@@ -683,11 +739,16 @@ public class AutoHOTM extends Module {
       return;
     }
 
-    if (this.state == State.WALKING || this.state == State.CLICKING) {
+    if (this.state == State.WALKING
+        || this.state == State.CLICKING
+        || this.state == State.CLAIMING) {
       return;
     }
 
     long now = Util.getMillis();
+    if (now < this.tabScanBlockedUntil) {
+      return;
+    }
     if (now < this.nextCommissionReadAt) {
       return;
     }
@@ -712,35 +773,51 @@ public class AutoHOTM extends Module {
   private void onAutoPathChanged(Boolean enabled) {
     if (Boolean.TRUE.equals(enabled)) {
       this.pathBlocked = false;
-      this.completionHandled = false;
       this.completionPending = false;
+      this.pendingCompletionName = null;
       this.completionRoute = false;
+      this.handledCompletions.clear();
+      this.resetClaimState();
       this.nextCommissionReadAt = 0L;
       this.nextCompletionCheckAt = 0L;
+      this.tabScanBlockedUntil = 0L;
 
       if (this.mc().player != null && this.mc().level != null) {
         if (!this.isEnabled()) {
           this.setEnabled(true);
         }
 
+        this.tickCompletion();
         this.tickAutoPath();
       }
       return;
     }
 
     this.completionPending = false;
+    this.pendingCompletionName = null;
     this.cancelMiningRun();
   }
 
   /** Triggers the claim route when a commission completion is detected. */
   private void tickCompletion() {
-    if (!this.autoPath.get() || this.completionHandled) {
+    if (!this.autoPath.get() || this.state == State.CLAIMING) {
+      return;
+    }
+
+    if (Util.getMillis() < this.tabScanBlockedUntil) {
       return;
     }
 
     if (this.completionPending) {
+      List<Commission> commissions = readCommissions();
+      if (!commissions.isEmpty()) {
+        this.pruneHandledCompletions(commissions);
+      }
+
+      String name = this.pendingCompletionName;
       this.completionPending = false;
-      this.startCompletionRoute();
+      this.pendingCompletionName = null;
+      this.startCompletionRoute(name, commissions);
       return;
     }
 
@@ -750,31 +827,53 @@ public class AutoHOTM extends Module {
     }
     this.nextCompletionCheckAt = now + COMPLETION_CHECK_MS;
 
-    if (this.hasDoneCommission()) {
-      this.startCompletionRoute();
+    List<Commission> commissions = readCommissions();
+    if (!commissions.isEmpty()) {
+      this.pruneHandledCompletions(commissions);
+    }
+
+    for (Commission commission : commissions) {
+      if (commission.done() && !this.handledCompletions.contains(commission.name())) {
+        this.startCompletionRoute(commission.name(), commissions);
+        return;
+      }
     }
   }
 
-  private boolean hasDoneCommission() {
-    for (Commission commission : readCommissions()) {
+  private void pruneHandledCompletions(List<Commission> commissions) {
+    Set<String> doneNames = new HashSet<>();
+
+    for (Commission commission : commissions) {
       if (commission.done()) {
-        return true;
+        doneNames.add(commission.name());
       }
     }
 
-    return false;
+    this.handledCompletions.retainAll(doneNames);
   }
 
   /** Paths to the nearest area NPC and opens its menu. */
-  private void startCompletionRoute() {
-    this.completionHandled = true;
+  private void startCompletionRoute(String name, List<Commission> commissions) {
+    if (name != null && !name.isBlank()) {
+      this.handledCompletions.add(name);
+    }
+
+    for (Commission commission : commissions) {
+      if (commission.done()) {
+        this.handledCompletions.add(commission.name());
+      }
+    }
+
     this.completionPending = false;
+    this.pendingCompletionName = null;
 
     Minecraft minecraft = this.mc();
     LocalPlayer player = minecraft.player;
-    if (player != null && this.isTargetContainerOpen(minecraft, player)) {
-      this.pathBlocked = true;
-      this.state = State.DONE;
+    Screen screen = minecraft.gui.screen();
+    if (player != null
+        && screen instanceof AbstractContainerScreen<?> container
+        && this.isTargetContainerOpen(minecraft, player)) {
+      this.startClaiming(container.getMenu());
       return;
     }
 
@@ -801,6 +900,222 @@ public class AutoHOTM extends Module {
           "msg.autohotm.completion_failed",
           "[AutoHOTM] Could not start the claim route.");
     }
+  }
+
+  /** Switches the open container into the reward-claiming state. */
+  private void startClaiming(AbstractContainerMenu menu) {
+    this.state = State.CLAIMING;
+    this.completionRoute = false;
+    this.claimContainerId = menu.containerId;
+    this.claimStartedAt = Util.getMillis();
+    this.claimCloseAt = 0L;
+    this.claimClaimedAny = false;
+    this.claimClickAt = 0L;
+    this.claimRescanAt = 0L;
+    this.claimSlotIndex = -1;
+    this.claimAttempts = 0;
+    this.claimLastStack = ItemStack.EMPTY;
+    this.claimSkippedSlots.clear();
+
+    for (Commission commission : readCommissions()) {
+      if (commission.done()) {
+        this.handledCompletions.add(commission.name());
+      }
+    }
+
+    JuiceAddons.LOGGER.info("[AutoHOTM] Claiming container {}", menu.containerId);
+
+    this.sendMessage(
+        ChatFormatting.GREEN, "msg.autohotm.claim_start", "[AutoHOTM] Claiming rewards...");
+  }
+
+  private void tickClaiming(Minecraft minecraft, LocalPlayer player, ClientLevel level) {
+    Screen screen = minecraft.gui.screen();
+    if (!(screen instanceof AbstractContainerScreen<?> container)
+        || !this.isTargetContainerOpen(minecraft, player)) {
+      this.finishClaiming(false);
+      return;
+    }
+
+    AbstractContainerMenu menu = container.getMenu();
+    if (menu.containerId != this.claimContainerId) {
+      // A claim button can open a second container. Adopt it instead of
+      // leaving it open, then either claim from it or close it below.
+      this.claimContainerId = menu.containerId;
+      this.claimSlotIndex = -1;
+      this.claimAttempts = 0;
+      this.claimClickAt = 0L;
+      this.claimRescanAt = 0L;
+      this.claimLastStack = ItemStack.EMPTY;
+      this.claimSkippedSlots.clear();
+    }
+
+    long now = Util.getMillis();
+
+    if (now - this.claimStartedAt >= CLAIM_TIMEOUT_MS) {
+      this.finishClaiming(true);
+      return;
+    }
+
+    if (this.claimRescanAt > 0L) {
+      if (now < this.claimRescanAt) {
+        return;
+      }
+      this.claimRescanAt = 0L;
+    }
+
+    Slot slot = this.findCompletedSlot(menu, player, level);
+    if (slot == null) {
+      if (this.claimCloseAt == 0L) {
+        this.claimCloseAt =
+            now
+                + ThreadLocalRandom.current()
+                    .nextLong(CLAIM_CLOSE_MIN_DELAY_MS, CLAIM_CLOSE_MAX_DELAY_MS + 1L);
+      }
+
+      if (now < this.claimCloseAt) {
+        return;
+      }
+
+      this.finishClaiming(true);
+      return;
+    }
+
+    this.claimCloseAt = 0L;
+
+    if (this.claimSlotIndex != slot.index) {
+      this.claimSlotIndex = slot.index;
+      this.claimAttempts = 0;
+      this.claimClickAt = 0L;
+      this.claimLastStack = ItemStack.EMPTY;
+    } else if (!ItemStack.matches(slot.getItem(), this.claimLastStack)) {
+      this.claimAttempts = 0;
+    }
+
+    if (this.claimAttempts >= MAX_CLAIM_ATTEMPTS) {
+      this.claimSkippedSlots.add(slot.index);
+      this.claimSlotIndex = -1;
+      this.claimAttempts = 0;
+      this.claimClickAt = 0L;
+      this.claimLastStack = ItemStack.EMPTY;
+      return;
+    }
+
+    if (this.claimClickAt == 0L) {
+      this.claimClickAt =
+          now
+              + ThreadLocalRandom.current()
+                  .nextLong(CLAIM_MIN_DELAY_MS, CLAIM_MAX_DELAY_MS + 1L);
+    }
+
+    if (now < this.claimClickAt) {
+      return;
+    }
+
+    this.claimClickAt = 0L;
+    this.claimAttempts++;
+    this.claimClaimedAny = true;
+    this.claimLastStack = slot.getItem().copy();
+    this.clickSlot(minecraft, menu, slot);
+    this.claimRescanAt = now + CLAIM_RESCAN_MS;
+  }
+
+  private Slot findCompletedSlot(
+      AbstractContainerMenu menu, LocalPlayer player, ClientLevel level) {
+    int end = Math.max(0, menu.slots.size() - PLAYER_INVENTORY_SLOTS);
+    Item.TooltipContext context = Item.TooltipContext.of(level);
+
+    for (int index = 0; index < end; index++) {
+      Slot slot = menu.slots.get(index);
+      if (this.claimSkippedSlots.contains(slot.index)) {
+        continue;
+      }
+
+      ItemStack stack = slot.getItem();
+      if (stack.isEmpty()) {
+        continue;
+      }
+
+      for (Component line : stack.getTooltipLines(context, player, TooltipFlag.NORMAL)) {
+        if (line.getString().contains(CLAIM_TOOLTIP)) {
+          return slot;
+        }
+      }
+    }
+
+    return null;
+  }
+
+  private void clickSlot(Minecraft minecraft, AbstractContainerMenu menu, Slot slot) {
+    if (minecraft.gameMode == null || minecraft.player == null) {
+      return;
+    }
+
+    minecraft.gameMode.handleContainerInput(
+        menu.containerId, slot.index, 0, ContainerInput.PICKUP, minecraft.player);
+  }
+
+  private void finishClaiming(boolean close) {
+    Minecraft minecraft = this.mc();
+    LocalPlayer player = minecraft.player;
+    boolean claimed = this.claimClaimedAny;
+
+    JuiceAddons.LOGGER.info(
+        "[AutoHOTM] finishClaiming(close={}, screen={})", close, minecraft.gui.screen());
+
+    if (close && player != null) {
+      Screen screen = minecraft.gui.screen();
+      if (screen instanceof AbstractContainerScreen<?>) {
+        // Same path as pressing ESC: sends the close packet and removes the screen.
+        screen.onClose();
+      } else if (this.isTargetContainerOpen(minecraft, player)) {
+        player.closeContainer();
+      }
+
+      if (minecraft.gui.screen() instanceof AbstractContainerScreen<?>) {
+        minecraft.gui.setScreen(null);
+      }
+    }
+
+    if (close && claimed && player != null) {
+      ClientPacketListener connection = minecraft.getConnection();
+      if (connection != null) {
+        connection.sendCommand("warpforge");
+        JuiceAddons.LOGGER.info("[AutoHOTM] Sent /warpforge");
+      }
+    }
+
+    this.resetClaimState();
+    this.completionRoute = false;
+    this.state = State.IDLE;
+    this.pathBlocked = false;
+
+    long now = Util.getMillis();
+    this.tabScanBlockedUntil = now + CLAIM_TAB_SCAN_DELAY_MS;
+    this.nextCommissionReadAt = this.tabScanBlockedUntil;
+    this.nextCompletionCheckAt = this.tabScanBlockedUntil;
+
+    if (close) {
+      this.sendMessage(
+          ChatFormatting.GREEN,
+          "msg.autohotm.claim_done",
+          "[AutoHOTM] Closing reward menu; resuming mining.");
+    }
+
+    JuiceAddons.LOGGER.info("[AutoHOTM] Reward claiming finished");
+  }
+
+  private void resetClaimState() {
+    this.claimContainerId = -1;
+    this.claimStartedAt = 0L;
+    this.claimCloseAt = 0L;
+    this.claimClaimedAny = false;
+    this.claimClickAt = 0L;
+    this.claimRescanAt = 0L;
+    this.claimSlotIndex = -1;
+    this.claimAttempts = 0;
+    this.claimLastStack = ItemStack.EMPTY;
+    this.claimSkippedSlots.clear();
   }
 
   /** Nearest area NPC by the distance from the player to its standing spot. */
@@ -977,7 +1292,12 @@ public class AutoHOTM extends Module {
   }
 
   private void cancelMiningRun() {
-    boolean wasActive = this.pathActive || this.completionRoute;
+    boolean wasClaiming = this.state == State.CLAIMING;
+    if (wasClaiming) {
+      this.finishClaiming(true);
+    }
+
+    boolean wasActive = this.pathActive || this.completionRoute || wasClaiming;
 
     this.pathActive = false;
     this.pathBlocked = false;
@@ -1022,6 +1342,11 @@ public class AutoHOTM extends Module {
     this.tickCompletion();
     this.tickAutoPath();
 
+    if (this.state == State.CLAIMING) {
+      this.tickClaiming(minecraft, player, level);
+      return;
+    }
+
     if (this.state == State.MINING_WALKING) {
       this.tickMiningWalking(player, level);
       return;
@@ -1045,8 +1370,7 @@ public class AutoHOTM extends Module {
       return;
     }
 
-    // Pause while chat, the inventory or any other screen is open.
-    if (minecraft.gui.screen() != null) {
+    if (RotationManager.isContainerScreen(minecraft.gui.screen())) {
       return;
     }
 
@@ -1194,14 +1518,19 @@ public class AutoHOTM extends Module {
 
   private void succeed() {
     this.stopRun();
-    this.state = State.DONE;
 
-    if (this.completionRoute) {
-      this.completionRoute = false;
-      this.completionHandled = true;
-      this.pathBlocked = true;
+    JuiceAddons.LOGGER.info(
+        "[AutoHOTM] Container opened (completionRoute={})", this.completionRoute);
+
+    if (this.completionRoute || this.autoPath.get()) {
+      Screen screen = this.mc().gui.screen();
+      if (screen instanceof AbstractContainerScreen<?> container) {
+        this.startClaiming(container.getMenu());
+        return;
+      }
     }
 
+    this.state = State.DONE;
     this.sendMessage(
         ChatFormatting.GREEN, "msg.autohotm.container_opened", "[AutoHOTM] Container opened.");
   }
@@ -1212,7 +1541,6 @@ public class AutoHOTM extends Module {
 
     if (this.completionRoute) {
       this.completionRoute = false;
-      this.completionHandled = true;
       this.pathBlocked = true;
     }
 
@@ -1272,6 +1600,7 @@ public class AutoHOTM extends Module {
     MINING_WALKING,
     WALKING,
     CLICKING,
+    CLAIMING,
     DONE,
     FAILED,
     CANCELLED

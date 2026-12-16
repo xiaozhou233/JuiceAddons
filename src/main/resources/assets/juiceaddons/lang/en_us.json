@@ -203,6 +203,8 @@
   "msg.walk.unavailable": "[AutoWalk] AutoWalk module is not available.",
   "msg.walk.usage": "[AutoWalk] Usage: /ja walk <x> <y> <z> | /ja walk clear  (~ for relative coordinates)",
   "msg.autohotm.anti_check": "[AutoHOTM] AntiCheck detected — AutoHOTM has been disabled to avoid server checks. If this is a false positive, please report it.",
+  "msg.autohotm.claim_start": "[AutoHOTM] Claiming rewards...",
+  "msg.autohotm.claim_done": "[AutoHOTM] Closing reward menu; resuming mining.",
   "msg.autohotm.completion_claim": "[AutoHOTM] Commission complete; heading to {}.",
   "msg.autohotm.completion_failed": "[AutoHOTM] Could not start the claim route.",
   "msg.autohotm.completion_npc_missing": "[AutoHOTM] No area NPC available to claim the commission.",
