@@ -8,6 +8,7 @@ import cn.xiaozhou233.juiceaddons.module.modules.debug.PathFinding;
 import cn.xiaozhou233.juiceaddons.module.modules.debug.Test;
 import cn.xiaozhou233.juiceaddons.module.modules.macro.AutoFish;
 import cn.xiaozhou233.juiceaddons.module.modules.macro.AutoHOTM;
+import cn.xiaozhou233.juiceaddons.module.modules.macro.ChestClicker;
 import cn.xiaozhou233.juiceaddons.module.modules.macro.HideonleafCatch;
 import cn.xiaozhou233.juiceaddons.module.modules.macro.Nuker;
 import cn.xiaozhou233.juiceaddons.module.modules.misc.IRC;
@@ -44,6 +45,7 @@ public final class ModuleManager {
     register(new WaterESP());
     register(new DynamicIslandModule());
     register(new AutoFish());
+    register(new ChestClicker());
     register(new Nuker());
     register(new HideonleafCatch());
     register(new IRC());
